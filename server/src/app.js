@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import authRoutes from './routes/auth.routes.js';
+import eventRoutes from './routes/event.routes.js';
 import { eventReservationsRouter, reservationsRouter, ticketsRouter } from './routes/reservation.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -20,8 +21,8 @@ export function createApp() {
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
   app.use('/api/auth', authRoutes);
-  // Events CRUD / listing (owner: Radu) will be mounted at /api/events.
   app.use('/api/events/:eventId/reservations', eventReservationsRouter);
+  app.use('/api/events', eventRoutes);
   app.use('/api/reservations', reservationsRouter);
   app.use('/api/tickets', ticketsRouter);
 
