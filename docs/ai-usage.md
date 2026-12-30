@@ -20,12 +20,14 @@
 
 ---
 
-### Caz tehnic — Radu Cosmin *(de completat)*
+### Caz tehnic — Radu Cosmin: Un timeout la plată nu înseamnă că banii nu au fost luați
 
-- **Cerință:**
-- **Intervenția agentului:**
-- **Inspecție și defect/limitare:**
-- **Remediere și rezultat:**
+- **Cerință:** Integrarea cu simulatorul de plată trebuie să trateze succesul, eroarea și timeout-ul. Dacă plata nu reușește, rezervarea rămâne `HELD`, iar utilizatorul poate reîncerca.
+- **Intervenția agentului (Claude):** A extins simulatorul cu un timeout real (`PAYMENT_TIMEOUT_MS`) și cu modurile `error`, `timeout` și `lost-response`, a adăugat tabelul `payments` și a scris `paymentService.js` împreună cu testele.
+- **Limitare identificată:** În varianta inițială, simulatorul arunca eroarea de timeout fără să încaseze, deci timeout-ul părea același lucru cu un refuz. La un furnizor real, cererea poate ajunge și banii pot fi luați, iar doar răspunsul să se piardă. Dacă utilizatorul renunță și rezervarea expiră, banii rămân încasați fără bilet, iar în baza de date nu există nicio urmă.
+- **Remediere:** Plata se salvează `PENDING` înainte de apelul extern. Devine `FAILED` doar la un refuz sigur (`PAYMENT_DECLINED`); după un timeout rămâne `PENDING`. Funcția `reconcilePayments()`, rulată periodic, caută plățile nelămurite ale rezervărilor `EXPIRED` sau `CANCELLED`, întreabă furnizorul după cheia de idempotență și returnează banii dacă au fost încasați.
+- **Verificare și rezultat:** Testul „refunds a charge whose answer was lost, if the hold then expired” (`payments.test.js`) reproduce situația: `504`, rezervare expirată, încasare reușită la furnizor, apoi refund. Ca probă, tratarea timeout-ului drept `FAILED` face să pice 6 teste. Reîncercarea după un răspuns pierdut folosește aceeași încasare, deci nu se plătește de două ori.
+- **Limite rămase:** Simulatorul ține încasările în memorie și le pierde la repornire. Reconcilierea ignoră plățile modificate în ultimul interval (`PAYMENT_RECONCILE_MS`), deci refund-ul poate întârzia cu cel mult aproximativ două intervale.
 
 ---
 

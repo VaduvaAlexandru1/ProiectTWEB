@@ -39,11 +39,13 @@ npm run seed
 ```
 
 Conturi demo create (parola pentru toate: `Password123!`):
-- `admin@demo.test` (`ADMIN`)
-- `organizer@demo.test` (`ORGANIZER`)
+- `admin@demo.test`, `admin2@demo.test`, `admin3@demo.test` (`ADMIN`)
+- `organizer@demo.test`, `organizer2@demo.test`, `organizer3@demo.test` (`ORGANIZER`)
 - `user1@demo.test` .. `user5@demo.test` (`USER`)
 
-Sunt create evenimente publicate (inclusiv `Last Seats Concert` cu capacitate 5, pentru demonstrații de concurență) și un eveniment `DRAFT`.
+Sunt create 11 evenimente: 8 publicate (inclusiv `Last Seats Concert` cu capacitate 5, pentru demonstrații de concurență), 2 `DRAFT` și unul `CANCELLED`, plus cel puțin o rezervare în fiecare stare.
+
+> Seed-ul șterge și recreează toate tabelele. Rulați-l din nou după ce se schimbă modelele, altfel baza veche nu primește constrângerile noi.
 
 ### Pornire server
 
@@ -84,31 +86,49 @@ Scenariile pachetului **CON** se află în [`server/tests/integration/concurrenc
 ## Exemplu rapid de flux cu `curl`
 
 ```bash
+# 0. Căutare evenimente (public)
+curl -s "http://localhost:3000/api/events?q=concert&sort=title&page=1&pageSize=5"
+
 # 1. Login ca utilizator obișnuit
 TOKEN=$(curl -s http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"user1@demo.test","password":"Password123!"}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
 
 # 2. Rezervare temporară (hold) pentru 2 locuri la evenimentul 1
-curl -i -X POST http://localhost:3000/api/events/1/reservations \
+ID=$(curl -s -X POST http://localhost:3000/api/events/1/reservations \
   -H "Authorization: Bearer $TOKEN" \
   -H "Idempotency-Key: demo-hold-0001" \
   -H "Content-Type: application/json" \
-  -d '{"quantity":2}'
+  -d '{"quantity":2}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).reservation.id))")
 
 # 3. Confirmare rezervare -> plată simulată + emitere bilete
-curl -i -X POST http://localhost:3000/api/reservations/1/confirm \
+curl -i -X POST http://localhost:3000/api/reservations/$ID/confirm \
   -H "Authorization: Bearer $TOKEN"
 
 # 4. Vizualizare bilete emise
 curl -s http://localhost:3000/api/tickets/me -H "Authorization: Bearer $TOKEN"
 ```
 
+### Simularea problemelor de plată
+
+Porniți serverul cu `PAYMENT_MODE` diferit de `success`, de exemplu `PAYMENT_MODE=timeout npm run dev`:
+
+| `PAYMENT_MODE` | Răspuns la confirmare |
+|---|---|
+| `decline` | `402 PAYMENT_DECLINED` |
+| `error` | `502 PAYMENT_UNAVAILABLE` |
+| `timeout` | `504 PAYMENT_TIMEOUT`, fără încasare |
+| `lost-response` | `504 PAYMENT_TIMEOUT`, dar banii au fost încasați |
+
+În toate cazurile rezervarea rămâne `HELD` și confirmarea se poate reîncerca. Pentru `lost-response`, dacă rezervarea expiră între timp, jobul de reconciliere returnează banii și scrie `[payments] settled 1 payment(s)` în consolă; pentru demonstrație micșorați `HOLD_TTL_SECONDS` și `PAYMENT_RECONCILE_MS`. În PowerShell: `$env:PAYMENT_MODE="timeout"; npm run dev`.
+
 ---
 
 ## Documentație
 
+- [Cerințe: roluri, fluxuri, criterii de acceptare](docs/requirements.md)
 - [Arhitectură, schemă DB, mașina de stări și API](docs/architecture.md)
 - [ADR 001 — Concurență și consistență (CON)](docs/adr/001-concurrency.md)
+- [Profil de sarcină și capacitate](docs/capacity.md)
 - [Utilizarea AI și cazuri tehnice individuale](docs/ai-usage.md)
 - [Plan Phase 1](PHASE1.md) și [Checklist general M1–M3](TODO.md)
