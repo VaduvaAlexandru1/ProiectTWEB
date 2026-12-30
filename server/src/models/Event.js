@@ -2,6 +2,8 @@ import { DataTypes, Model } from 'sequelize';
 
 export const EventStatus = Object.freeze({ DRAFT: 'DRAFT', PUBLISHED: 'PUBLISHED', CANCELLED: 'CANCELLED' });
 
+const STATUS_VALUES = Object.values(EventStatus);
+
 export class Event extends Model {}
 
 export function initEvent(sequelize) {
@@ -13,7 +15,12 @@ export function initEvent(sequelize) {
       description: { type: DataTypes.TEXT, allowNull: true },
       venue: { type: DataTypes.STRING(200), allowNull: false },
       startsAt: { type: DataTypes.DATE, allowNull: false },
-      priceCents: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, validate: { min: 0 } },
+      priceCents: {
+        type: 'INTEGER NOT NULL CHECK (price_cents >= 0)',
+        allowNull: false,
+        defaultValue: 0,
+        validate: { min: 0 },
+      },
       // DB-level CHECK constraints are the last line of defence for the capacity invariant.
       capacity: {
         type: 'INTEGER NOT NULL CHECK (capacity > 0)',
@@ -25,9 +32,11 @@ export function initEvent(sequelize) {
         allowNull: false,
       },
       status: {
-        type: DataTypes.ENUM(...Object.values(EventStatus)),
+        // SQLite has no ENUM type, so the allowed values are enforced with a CHECK.
+        type: `TEXT NOT NULL CHECK (status IN (${STATUS_VALUES.map((v) => `'${v}'`).join(', ')}))`,
         allowNull: false,
         defaultValue: EventStatus.DRAFT,
+        validate: { isIn: [STATUS_VALUES] },
       },
     },
     {
