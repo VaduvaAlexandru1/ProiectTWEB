@@ -11,10 +11,10 @@ import {
   Roles,
 } from '../models/index.js';
 import { env } from '../config/env.js';
-import { AppError, conflict, notFound } from '../utils/errors.js';
+import { conflict, notFound } from '../utils/errors.js';
 import { ReservationAction, ReservationStatus, nextStatus } from './reservationStateMachine.js';
 import { AuditAction, recordAudit } from './auditService.js';
-import { paymentGateway, PaymentError } from '../integrations/paymentGateway.js';
+import { chargeReservation, markPaid, tryRefund } from './paymentService.js';
 
 /**
  * Reservation & ticket business logic (CON package).
@@ -200,19 +200,11 @@ export async function confirmReservation({ user, reservationId, now = () => new 
     throw conflict('RESERVATION_EXPIRED', 'Reservation hold has expired');
   }
 
-  let payment;
-  try {
-    payment = await paymentGateway.charge({
-      amountCents: reservation.event.priceCents * reservation.quantity,
-      idempotencyKey: `reservation-${reservation.id}`,
-    });
-  } catch (err) {
-    if (err instanceof PaymentError) {
-      const status = err.code === 'PAYMENT_TIMEOUT' ? 504 : 402;
-      throw new AppError(status, err.code, err.message);
-    }
-    throw err;
-  }
+  const payment = await chargeReservation({
+    reservationId: reservation.id,
+    amountCents: reservation.event.priceCents * reservation.quantity,
+    actorId: user.id,
+  });
 
   const outcome = await withWriteTransaction(async (transaction) => {
     const at = now();
@@ -234,6 +226,8 @@ export async function confirmReservation({ user, reservationId, now = () => new 
       { expiresAt: { [Op.gt]: at } },
     );
     if (!to) return { kind: 'invalid', status: current.status, paymentRef: current.paymentRef };
+
+    await markPaid({ reservationId: current.id, ref: payment.ref, actorId: user.id, transaction });
 
     const tickets = await Ticket.bulkCreate(
       Array.from({ length: current.quantity }, (_, i) => ({
@@ -278,7 +272,7 @@ export async function confirmReservation({ user, reservationId, now = () => new 
     // Confirmation lost the race (e.g. expired or cancelled): refund only if another confirm did NOT commit this paymentRef.
     const adoptedByWinner = outcome.status === ReservationStatus.CONFIRMED && outcome.paymentRef === payment.ref;
     if (!adoptedByWinner) {
-      await paymentGateway.refund({ ref: payment.ref });
+      await tryRefund({ reservationId: reservation.id, ref: payment.ref });
     }
     if (outcome.kind === 'expired') throw conflict('RESERVATION_EXPIRED', 'Reservation hold has expired');
     throw conflict('INVALID_TRANSITION', `Cannot confirm a reservation in status ${outcome.status}`, {
@@ -290,59 +284,66 @@ export async function confirmReservation({ user, reservationId, now = () => new 
   return getReservation({ user, reservationId: reservation.id });
 }
 
+/**
+ * Cancels one reservation inside an existing write transaction: releases seats, cancels tickets, audits.
+ * Shared by reservation cancellation and event cancellation. The caller refunds after commit.
+ */
+export async function cancelInTransaction({ reservation, user, now, transaction, metadata = {} }) {
+  const wasConfirmed = reservation.status === ReservationStatus.CONFIRMED;
+  const to = await transition(reservation, ReservationAction.CANCEL, { cancelledAt: now }, transaction);
+  if (!to) throw conflict('CONCURRENT_MODIFICATION', 'Reservation was modified concurrently, retry');
+
+  await releaseSeats(reservation.eventId, reservation.quantity, transaction);
+
+  if (wasConfirmed) {
+    const tickets = await Ticket.findAll({
+      where: { reservationId: reservation.id, status: TicketStatus.VALID },
+      transaction,
+    });
+    await Ticket.update(
+      { status: TicketStatus.CANCELLED },
+      { where: { reservationId: reservation.id, status: TicketStatus.VALID }, transaction },
+    );
+    for (const ticket of tickets) {
+      await recordAudit(
+        {
+          actorId: user.id,
+          action: AuditAction.TICKET_CANCELLED,
+          entityType: 'Ticket',
+          entityId: ticket.id,
+          before: { status: TicketStatus.VALID },
+          after: { status: TicketStatus.CANCELLED },
+        },
+        transaction,
+      );
+    }
+  }
+
+  await recordAudit(
+    {
+      actorId: user.id,
+      action: AuditAction.RESERVATION_CANCELLED,
+      entityType: 'Reservation',
+      entityId: reservation.id,
+      before: snapshot(reservation),
+      after: { ...snapshot(reservation), status: to },
+      metadata: { byRole: user.role, ...metadata },
+    },
+    transaction,
+  );
+
+  return { reservationId: reservation.id, paymentRef: reservation.paymentRef };
+}
+
 /** Cancels a HELD or CONFIRMED reservation (owner or ADMIN). Releases seats, cancels tickets. */
 export async function cancelReservation({ user, reservationId, now = new Date() }) {
   const result = await withWriteTransaction(async (transaction) => {
     const reservation = await Reservation.findByPk(reservationId, { transaction });
     assertCanAccess(reservation, user);
-
-    const wasConfirmed = reservation.status === ReservationStatus.CONFIRMED;
-    const to = await transition(reservation, ReservationAction.CANCEL, { cancelledAt: now }, transaction);
-    if (!to) throw conflict('CONCURRENT_MODIFICATION', 'Reservation was modified concurrently, retry');
-
-    await releaseSeats(reservation.eventId, reservation.quantity, transaction);
-
-    if (wasConfirmed) {
-      const tickets = await Ticket.findAll({
-        where: { reservationId: reservation.id, status: TicketStatus.VALID },
-        transaction,
-      });
-      await Ticket.update(
-        { status: TicketStatus.CANCELLED },
-        { where: { reservationId: reservation.id, status: TicketStatus.VALID }, transaction },
-      );
-      for (const ticket of tickets) {
-        await recordAudit(
-          {
-            actorId: user.id,
-            action: AuditAction.TICKET_CANCELLED,
-            entityType: 'Ticket',
-            entityId: ticket.id,
-            before: { status: TicketStatus.VALID },
-            after: { status: TicketStatus.CANCELLED },
-          },
-          transaction,
-        );
-      }
-    }
-
-    await recordAudit(
-      {
-        actorId: user.id,
-        action: AuditAction.RESERVATION_CANCELLED,
-        entityType: 'Reservation',
-        entityId: reservation.id,
-        before: snapshot(reservation),
-        after: { ...snapshot(reservation), status: to },
-        metadata: { byRole: user.role },
-      },
-      transaction,
-    );
-
-    return { paymentRef: reservation.paymentRef };
+    return cancelInTransaction({ reservation, user, now, transaction });
   });
 
-  if (result.paymentRef) await paymentGateway.refund({ ref: result.paymentRef });
+  if (result.paymentRef) await tryRefund({ reservationId, ref: result.paymentRef, actorId: user.id });
   return getReservation({ user, reservationId });
 }
 

@@ -31,6 +31,12 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+/** For public pages: identifies the user when possible, otherwise continues as anonymous. */
+export function optionalAuth(req, res, next) {
+  if (!extractToken(req)) return next();
+  return requireAuth(req, res, (err) => next(err?.status === 401 ? undefined : err));
+}
+
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return next(unauthorized());

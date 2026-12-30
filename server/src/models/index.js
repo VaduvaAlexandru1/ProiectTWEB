@@ -3,6 +3,7 @@ import { initUser, User, Roles } from './User.js';
 import { initEvent, Event, EventStatus } from './Event.js';
 import { initReservation, Reservation, MAX_SEATS_PER_RESERVATION } from './Reservation.js';
 import { initTicket, Ticket, TicketStatus } from './Ticket.js';
+import { initPayment, Payment, PaymentStatus } from './Payment.js';
 import { initAuditLog, AuditLog } from './AuditLog.js';
 
 export const db = {
@@ -23,6 +24,9 @@ function associate() {
   Event.hasMany(Reservation, fk('eventId', 'reservations'));
   Reservation.belongsTo(Event, fk('eventId', 'event'));
 
+  Reservation.hasOne(Payment, fk('reservationId', 'payment'));
+  Payment.belongsTo(Reservation, fk('reservationId', 'reservation'));
+
   Reservation.hasMany(Ticket, fk('reservationId', 'tickets'));
   Ticket.belongsTo(Reservation, fk('reservationId', 'reservation'));
   Event.hasMany(Ticket, fk('eventId', 'tickets'));
@@ -41,6 +45,7 @@ export async function initDb({ storage, sync = true, force = false } = {}) {
   initEvent(sequelize);
   initReservation(sequelize);
   initTicket(sequelize);
+  initPayment(sequelize);
   initAuditLog(sequelize);
   associate();
 
@@ -78,5 +83,7 @@ export {
   MAX_SEATS_PER_RESERVATION,
   Ticket,
   TicketStatus,
+  Payment,
+  PaymentStatus,
   AuditLog,
 };

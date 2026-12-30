@@ -1,15 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import { env } from '../config/env.js';
 
 /**
- * Local payment gateway simulator (zero cost, deterministic failures).
- * NOTE (Phase 1): minimal contract used by reservation confirmation.
- * Owner of the integration (Radu) extends it (rate limits, duplicate responses, retries).
+ * Payment gateway client + local provider simulator (zero cost, deterministic failures).
  *
  * Contract:
- *   charge({ amountCents, idempotencyKey }) -> Promise<{ ref, status: 'SUCCEEDED' }>
- *     throws PaymentError(code = 'PAYMENT_DECLINED' | 'PAYMENT_TIMEOUT')
- *   refund({ ref }) -> Promise<{ ref, status: 'REFUNDED' }>
- *   Same idempotencyKey => same ref (no double charge).
+ *   charge({ amountCents, idempotencyKey }) -> { ref, status }
+ *   refund({ ref })                         -> { ref, status: 'REFUNDED' }   (repeatable)
+ *   findCharge({ idempotencyKey })          -> { ref, status } | null
+ *
+ *   Same idempotencyKey => same charge, so a retry can never charge twice.
+ *   Failures are thrown as PaymentError with one of these codes:
+ *     PAYMENT_DECLINED     card refused; certainly not charged
+ *     PAYMENT_UNAVAILABLE  provider error
+ *     PAYMENT_TIMEOUT      no answer within PAYMENT_TIMEOUT_MS; may or may not have been charged
+ *
+ * Simulated modes (env PAYMENT_MODE, or paymentGateway.configure in tests):
+ *   success | decline | error
+ *   timeout        the provider never gets the request and never answers
+ *   lost-response  the provider DOES charge, but the answer to that first request never arrives
+ *
+ * Limitation: the simulator keeps its charges in memory, so they are lost on restart.
  */
 export class PaymentError extends Error {
   constructor(code, message) {
@@ -19,47 +30,86 @@ export class PaymentError extends Error {
   }
 }
 
-const state = {
-  mode: 'success', // 'success' | 'decline' | 'timeout'
-  latencyMs: 0,
-  charges: new Map(), // idempotencyKey -> { ref, amountCents, status }
-};
+const defaults = () => ({
+  mode: env.paymentMode,
+  latencyMs: env.paymentLatencyMs,
+  timeoutMs: env.paymentTimeoutMs,
+});
+
+const state = { ...defaults(), charges: new Map() }; // charges: idempotencyKey -> { ref, amountCents, status }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const never = () => new Promise(() => {});
+
+/** Client side: stop waiting after timeoutMs. The provider may still finish the work later. */
+async function withTimeout(promise) {
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new PaymentError('PAYMENT_TIMEOUT', 'Payment provider did not answer in time, please retry')),
+      state.timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Provider side: applies latency and the failures that affect every operation. */
+async function provider(operation) {
+  const { mode, latencyMs } = state;
+  if (latencyMs) await sleep(latencyMs);
+  if (mode === 'error') throw new PaymentError('PAYMENT_UNAVAILABLE', 'Payment provider is unavailable, please retry');
+  if (mode === 'timeout') return never();
+  return operation(mode);
+}
 
 export const paymentGateway = {
-  async charge({ amountCents, idempotencyKey }) {
-    if (state.latencyMs) await sleep(state.latencyMs);
+  charge({ amountCents, idempotencyKey }) {
+    return withTimeout(
+      provider((mode) => {
+        const existing = state.charges.get(idempotencyKey);
+        if (existing) return { ref: existing.ref, status: existing.status };
+        if (mode === 'decline') throw new PaymentError('PAYMENT_DECLINED', 'Payment was declined');
 
-    const existing = state.charges.get(idempotencyKey);
-    if (existing && existing.status === 'SUCCEEDED') return { ref: existing.ref, status: existing.status };
-
-    if (state.mode === 'decline') throw new PaymentError('PAYMENT_DECLINED', 'Payment was declined');
-    if (state.mode === 'timeout') throw new PaymentError('PAYMENT_TIMEOUT', 'Payment provider timed out');
-
-    const charge = { ref: `pay_${randomUUID()}`, amountCents, status: 'SUCCEEDED' };
-    state.charges.set(idempotencyKey, charge);
-    return { ref: charge.ref, status: charge.status };
+        const charge = { ref: `pay_${randomUUID()}`, amountCents, status: 'SUCCEEDED' };
+        state.charges.set(idempotencyKey, charge);
+        if (mode === 'lost-response') return never();
+        return { ref: charge.ref, status: charge.status };
+      }),
+    );
   },
 
-  async refund({ ref }) {
-    for (const charge of state.charges.values()) {
-      if (charge.ref === ref) {
-        charge.status = 'REFUNDED';
+  refund({ ref }) {
+    return withTimeout(
+      provider(() => {
+        // A ref from before a restart is unknown here (in-memory ledger); it is accepted as refunded.
+        const charge = this.getCharge(ref);
+        if (charge) charge.status = 'REFUNDED';
         return { ref, status: 'REFUNDED' };
-      }
-    }
-    return { ref, status: 'UNKNOWN' };
+      }),
+    );
+  },
+
+  findCharge({ idempotencyKey }) {
+    return withTimeout(
+      provider(() => {
+        const charge = state.charges.get(idempotencyKey);
+        return charge ? { ref: charge.ref, status: charge.status } : null;
+      }),
+    );
   },
 
   /** Test/demo controls */
-  configure({ mode, latencyMs } = {}) {
-    if (mode !== undefined) state.mode = mode;
-    if (latencyMs !== undefined) state.latencyMs = latencyMs;
+  configure(options = {}) {
+    for (const key of ['mode', 'latencyMs', 'timeoutMs']) {
+      if (options[key] !== undefined) state[key] = options[key];
+    }
   },
   reset() {
-    state.mode = 'success';
-    state.latencyMs = 0;
+    Object.assign(state, defaults());
     state.charges.clear();
   },
   getCharge(ref) {

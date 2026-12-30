@@ -5,29 +5,29 @@
 ## M1 — Analiză/design
 - [x] Repo Git comun creat
 - [x] Echipă stabilită (Văduva Alexandru, Radu Cosmin, Tudor Sebastian)
-- [ ] `docs/requirements.md`: actori/roluri (User, Organizer/Admin), cazuri de utilizare, ≥3 fluxuri cu criterii de acceptare
+- [x] `docs/requirements.md`: actori/roluri (User, Organizer/Admin), cazuri de utilizare, ≥3 fluxuri cu criterii de acceptare
 - [x] Invariante: un loc ≠ 2 bilete valabile; expirare vs confirmare fără duplicat; schimbări critice auditate
 - [x] Mașina de stări rezervare (ex. `HELD → CONFIRMED / EXPIRED / CANCELLED`) + stări bilet
 - [x] Schemă DB (Event, Seat/Capacity, Reservation, Ticket, User, AuditLog) cu constrângeri
 - [x] Listă endpointuri REST (API)
 - [x] `docs/architecture.md` — schiță arhitectură
 - [ ] Alternative CON (tranzacții, UNIQUE, UPDATE atomic, limite SQLite) și AUD
-- [ ] Profil de sarcină (200 rezervări, 20 cereri concurente, expirare configurabilă)
+- [x] Profil de sarcină (200 rezervări, 20 cereri concurente, expirare configurabilă)
 - [ ] Plan teste (`docs/testing.md` inițial)
 - [ ] Schelet executabil: Express + Sequelize/SQLite + React/Vite (JS/ESM, fără TS)
 
 ## M2 — Backend/teste
 - [ ] Autentificare (parole hash-uite) + autorizare pe server (per operație și per obiect)
-- [ ] CRUD evenimente/capacități (organizator/admin)
+- [x] CRUD evenimente/capacități (organizator/admin) — fără ștergere: evenimentele se anulează, ca să rămână istoricul
 - [x] Rezervare temporară, expirare automată, confirmare, anulare, emitere bilet
 - [x] Validare server + răspunsuri de eroare coerente
-- [ ] Filtrare, ordonare, paginare (ex. evenimente)
-- [ ] Integrare API extern / simulator (ex. plată simulată) cu contract clar
+- [x] Filtrare, ordonare, paginare (ex. evenimente)
+- [x] Integrare API extern / simulator (ex. plată simulată) cu contract clar
 - [x] Securitate de bază: `.env`, CORS, politică cookie/token, fără date sensibile în loguri
 - [x] **CON:** invariante protejate în DB/tranzacții
 - [ ] **AUD:** tabel audit (actor, timp, obiect, acțiune, rezultat), needitabil de useri obișnuiți
 - [x] Teste unitare (reguli business)
-- [ ] Teste integrare (API + DB)
+- [x] Teste integrare (API + DB)
 - [ ] Teste negative (validare, permisiuni)
 - [x] Raport coverage inițial
 - [x] Primul scenariu de pachet demonstrabil
@@ -45,7 +45,7 @@
 - [ ] `docs/packages/` — documentare pachete
 - [x] `docs/ai-usage.md`: rezumat AI + câte un caz tehnic per student
   - [x] Văduva Alexandru
-  - [ ] Radu Cosmin
+  - [x] Radu Cosmin
   - [ ] Tudor Sebastian
 - [ ] `README.md` (instalare, seed, rulare, teste, coverage, load test, build producție)
 - [x] `.env.example` fără chei, lockfile, seed sintetic

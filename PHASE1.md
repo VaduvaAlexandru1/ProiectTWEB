@@ -35,16 +35,16 @@ server/
 ```
 
 ## 2. Modelul de date — *R*
-- [ ] `User` (id, email UNIQUE, passwordHash, name, role: `USER|ORGANIZER|ADMIN`)
-- [ ] `Event` (id, organizerId FK, title, description, venue, startsAt, capacity CHECK > 0, status: `DRAFT|PUBLISHED|CANCELLED`)
-- [ ] `Seat` (id, eventId FK, label; UNIQUE(eventId, label)) — sau doar capacitate numerică
-- [ ] `Reservation` (id, userId, eventId, seatId?, status, expiresAt, idempotencyKey UNIQUE, version)
-- [ ] `Ticket` (id, reservationId UNIQUE, seatId, code UNIQUE, status: `VALID|CANCELLED|USED`)
-- [ ] `Payment` (id, reservationId, externalRef UNIQUE, status) — pt. integrarea externă
-- [ ] `AuditLog` (id, actorId, action, entityType, entityId, before JSON, after JSON, outcome, createdAt) — **append-only**
-- [ ] **Invariant în DB:** index unic parțial pe `Ticket(seatId) WHERE status='VALID'` și pe rezervările active per loc
-- [ ] Indexuri: `Reservation(status, expiresAt)`, `Event(startsAt)`, `AuditLog(entityType, entityId)`
-- [ ] Seed sintetic: 3 useri/rol, ~10 evenimente, locuri, câteva rezervări (`npm run seed`)
+- [x] `User` (id, email UNIQUE, passwordHash, name, role: `USER|ORGANIZER|ADMIN`)
+- [x] `Event` (id, organizerId FK, title, description, venue, startsAt, capacity CHECK > 0, status: `DRAFT|PUBLISHED|CANCELLED`)
+- [x] `Seat` (id, eventId FK, label; UNIQUE(eventId, label)) — sau doar capacitate numerică → **ales: capacitate numerică** (`Event.seatsAvailable`), fără tabel `Seat`
+- [x] `Reservation` (id, userId, eventId, seatId?, status, expiresAt, idempotencyKey UNIQUE per user) — fără `version`: se folosește UPDATE condiționat (ADR 001)
+- [x] `Ticket` (id, reservationId + seq UNIQUE — o rezervare poate avea mai multe bilete, code UNIQUE, status: `VALID|CANCELLED|USED`)
+- [x] `Payment` (id, reservationId UNIQUE, externalRef UNIQUE, status) — pt. integrarea externă
+- [x] `AuditLog` (id, actorId, action, entityType, entityId, before JSON, after JSON, outcome, createdAt) — **append-only**
+- [x] **Invariant în DB:** index unic parțial pe `Ticket(seatId) WHERE status='VALID'` și pe rezervările active per loc → la capacitate numerică, echivalentul este `CHECK (0 <= seats_available <= capacity)` + `UNIQUE(reservation_id, seq)`
+- [x] Indexuri: `Reservation(status, expiresAt)`, `Event(startsAt)`, `AuditLog(entityType, entityId)`
+- [x] Seed sintetic: 3 useri/rol, ~10 evenimente, locuri, câteva rezervări (`npm run seed`)
 
 ## 3. Autentificare și autorizare — *T*
 - [ ] `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
@@ -55,11 +55,11 @@ server/
 - [ ] CORS restrâns la `CORS_ORIGIN`, `helmet`, rate-limit pe login (opțional)
 
 ## 4. Evenimente — *R*
-- [ ] `GET /api/events` — **filtrare** (dată, locație, text), **ordonare** (`sort=startsAt|title`), **paginare** (`page`, `pageSize`, răspuns cu `total`)
-- [ ] `GET /api/events/:id` (cu locuri disponibile)
-- [ ] `POST/PATCH /api/events` — ORGANIZER (doar ale lui) / ADMIN
-- [ ] `POST /api/events/:id/publish`, `/cancel`
-- [ ] Validare zod pe toate body-urile/query-urile
+- [x] `GET /api/events` — **filtrare** (dată, locație, text), **ordonare** (`sort=startsAt|title`), **paginare** (`page`, `pageSize`, răspuns cu `total`)
+- [x] `GET /api/events/:id` (cu locuri disponibile)
+- [x] `POST/PATCH /api/events` — ORGANIZER (doar ale lui) / ADMIN
+- [x] `POST /api/events/:id/publish`, `/cancel`
+- [x] Validare zod pe toate body-urile/query-urile
 
 ## 5. Rezervări și bilete (CON + STA) — *A*
 Mașina de stări (centralizată în `services/reservationStateMachine.js`):
@@ -86,13 +86,13 @@ HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
 - [ ] `GET /api/tickets/:id/history` — reconstrucția ciclului de viață al biletului (rezervare → plată → bilet → anulare)
 
 ## 7. Integrare externă (simulator plată) — *R*
-- [ ] `integrations/paymentGateway.js` cu contract documentat (`charge(reservationId, amount) → { ref, status }`)
-- [ ] Moduri simulate configurabile: succes, eroare, timeout (pt. teste deterministe)
-- [ ] Timeout + tratare eroare → rezervarea rămâne `HELD` / mesaj coerent
+- [x] `integrations/paymentGateway.js` cu contract documentat (`charge(reservationId, amount) → { ref, status }`)
+- [x] Moduri simulate configurabile: succes, eroare, timeout (pt. teste deterministe)
+- [x] Timeout + tratare eroare → rezervarea rămâne `HELD` / mesaj coerent
 
 ## 8. Teste — toți
 - [x] **Unit** (A): mașina de stări — tranziții valide/invalide
-- [ ] **Integrare** (R): auth, events CRUD, filtrare/paginare, rezervare → confirmare → bilet
+- [x] **Integrare** (R): auth, events CRUD, filtrare/paginare, rezervare → confirmare → bilet
 - [ ] **Negative** (T): validare (400), neautentificat (401), rol greșit (403), obiect altui user (403/404)
 - [x] **CON** (A): 20+ cereri concurente pe un eveniment cu capacitate mică → exact `capacity` succese, restul 409, verificat în DB
 - [x] **CON** (A): expirare vs confirmare simultan → o singură tranziție câștigă
@@ -102,20 +102,20 @@ HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
 - [x] Raport coverage (`npm run test:coverage`) — țintă ≥70% stmt / ≥60% branch
 
 ## 9. Documentație Phase 1
-- [ ] `docs/requirements.md` — roluri, ≥3 fluxuri cu criterii de acceptare, invariante (R)
+- [x] `docs/requirements.md` — roluri, ≥3 fluxuri cu criterii de acceptare, invariante (R)
 - [x] `docs/architecture.md` — schiță, schemă DB, listă API, mașina de stări (A)
 - [x] `docs/adr/001-concurrency.md` — alternative: tranzacții vs UPDATE atomic vs lock optimist; limite SQLite (A)
 - [ ] `docs/adr/002-audit.md` — alternative: tabel tranzacțional vs event log vs hook-uri; limite integritate (T)
 - [ ] `docs/testing.md` — plan teste + coverage inițial (T)
-- [ ] `docs/capacity.md` — profil de sarcină (200 rezervări, 20 concurente) — schiță (R)
+- [x] `docs/capacity.md` — profil de sarcină (200 rezervări, 20 concurente) — schiță (R)
 - [x] `README.md` — instalare, `.env`, seed, rulare, teste (A)
 
 ---
 
 ## Definition of Done — Phase 1
-- [ ] `npm install && npm run seed && npm start` pornește API-ul fără erori pe o mașină curată
+- [x] `npm install && npm run seed && npm start` pornește API-ul fără erori pe o mașină curată
 - [ ] Toate endpointurile de mai sus funcționează și sunt protejate corect
-- [ ] `npm test` trece integral; coverage raportat
-- [ ] Testul CON de 20 cereri concurente trece reproductibil
+- [x] `npm test` trece integral; coverage raportat
+- [x] Testul CON de 20 cereri concurente trece reproductibil
 - [ ] Istoricul unui bilet poate fi reconstruit din audit
 - [ ] Commit-uri incrementale de la toți 3 membrii, prin PR-uri/branch-uri
