@@ -86,7 +86,7 @@ describe('CON: simultaneous holds against insufficient capacity', () => {
       .filter(({ r }) => r.status === 201);
     expect(winners).toHaveLength(CAPACITY);
 
-    // Half confirm, half cancel — concurrently — while 10 new users try to grab freed seats.
+    // Half confirm and half cancel at the same time while 10 new users try to book.
     const late = await createUsers(10);
     await Promise.all([
       ...winners.map(({ r, u }, i) =>
@@ -143,13 +143,13 @@ describe('CON: expiration vs confirmation', () => {
     const event = await createEvent(organizer.user.id, { capacity: 2 });
     const { body } = await hold(user, event.id, { quantity: 2 });
     const id = body.reservation.id;
-    // Make THIS hold expire earlier than any previously created holds in the DB so only it is swept.
+    // Give this hold an early expiry so only this one expires in the sweep.
     const targetExpiry = new Date(Date.now() + 200);
     await Reservation.update({ expiresAt: targetExpiry }, { where: { id } });
 
     paymentGateway.configure({ latencyMs: 80 });
     const confirmPromise = confirmReservation({ user: user.user, reservationId: id });
-    // While payment is in flight, the hold deadline passes and the sweeper runs.
+    // Expire the hold while payment is still running.
     await new Promise((r) => setTimeout(r, 20));
     const expired = await sweepExpiredHolds(new Date(targetExpiry.getTime() + 1));
 
@@ -186,7 +186,7 @@ describe('CON: expiration vs confirmation', () => {
     const id = body.reservation.id;
     const expiresAt = new Date((await Reservation.findByPk(id)).expiresAt);
 
-    // Precheck sees "not expired", but by the time the write transaction runs, the deadline has passed.
+    // First check passes, then time moves past expiresAt before the DB update runs.
     let calls = 0;
     const clock = () => (calls++ === 0 ? new Date(expiresAt.getTime() - 1000) : new Date(expiresAt.getTime() + 1));
     await expect(confirmReservation({ user: user.user, reservationId: id, now: clock })).rejects.toMatchObject({
@@ -234,7 +234,7 @@ describe('CON: expiration vs confirmation', () => {
         expect(tickets).toBe(0);
         expect(row.paymentRef).toBeNull();
         const charge = paymentGateway.getChargeByKey(`reservation-${row.id}`);
-        if (charge) expect(charge.status).toBe('REFUNDED'); // charged but lost the race => refunded
+        if (charge) expect(charge.status).toBe('REFUNDED');
       }
       void i;
     }

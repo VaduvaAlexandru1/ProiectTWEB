@@ -38,9 +38,9 @@ export function initReservation(sequelize) {
       tableName: 'reservations',
       underscored: true,
       indexes: [
-        // Same client retry (same key) can never create a second reservation.
+        // Prevent duplicate reservations when the client retries with the same key.
         { unique: true, fields: ['user_id', 'idempotency_key'] },
-        // Expiration sweeper scans HELD rows by expiry time.
+        // Index used by the expiration job.
         { fields: ['status', 'expires_at'] },
         { fields: ['event_id'] },
       ],

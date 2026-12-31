@@ -21,7 +21,7 @@ export function initEvent(sequelize) {
         defaultValue: 0,
         validate: { min: 0 },
       },
-      // DB-level CHECK constraints are the last line of defence for the capacity invariant.
+      // CHECK constraints keep capacity and seats_available valid in DB.
       capacity: {
         type: 'INTEGER NOT NULL CHECK (capacity > 0)',
         allowNull: false,
@@ -32,7 +32,7 @@ export function initEvent(sequelize) {
         allowNull: false,
       },
       status: {
-        // SQLite has no ENUM type, so the allowed values are enforced with a CHECK.
+        // SQLite does not have ENUM, so we use a CHECK constraint.
         type: `TEXT NOT NULL CHECK (status IN (${STATUS_VALUES.map((v) => `'${v}'`).join(', ')}))`,
         allowNull: false,
         defaultValue: EventStatus.DRAFT,

@@ -9,7 +9,7 @@ const futureDate = z.iso
   .transform((value) => new Date(value))
   .refine((date) => date > new Date(), 'startsAt must be in the future');
 
-// JSON numbers only (no coercion): "10" or true are rejected.
+// Only real JSON numbers are accepted (strings like "10" are rejected).
 const fields = {
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).nullable(),

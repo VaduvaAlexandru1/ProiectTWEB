@@ -47,7 +47,7 @@ async function seats(eventId) {
 }
 
 async function expireNow(reservationId) {
-  // Simulate the passage of time by moving expiresAt into the past.
+  // Move expiresAt to the past to simulate expiration.
   await Reservation.update({ expiresAt: new Date(Date.now() - 1000) }, { where: { id: reservationId } });
 }
 

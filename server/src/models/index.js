@@ -12,7 +12,7 @@ export const db = {
 };
 
 function associate() {
-  // RESTRICT everywhere: deleting a user/event must never silently delete reservations, tickets or history.
+  // Use RESTRICT so deleting a user or event does not delete reservations or tickets.
   const fk = (foreignKey, as) => ({ foreignKey, as, onDelete: 'RESTRICT', onUpdate: 'CASCADE' });
 
   User.hasMany(Event, fk('organizerId', 'organizedEvents'));

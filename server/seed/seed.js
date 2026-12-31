@@ -6,7 +6,7 @@ import { paymentGateway } from '../src/integrations/paymentGateway.js';
 const DEMO_PASSWORD = 'Password123!';
 const DAY = 24 * 60 * 60 * 1000;
 
-// The seed must not depend on the failure mode configured in .env.
+// Force success mode while running the seed.
 paymentGateway.configure({ mode: 'success', latencyMs: 0 });
 
 await initDb({ force: true });
@@ -32,7 +32,7 @@ const events = [
   ['Jazz in the Park', 'Parcul Herastrau', 200, 8000, 8, 0, PUBLISHED],
   ['Tech Conference 2027', 'Palatul Parlamentului', 1000, 25000, 9, 0, PUBLISHED],
   ['Stand-up Comedy', 'Club Control', 80, 5000, 10, 0, PUBLISHED],
-  ['Last Seats Concert', 'Sala Mica', 5, 6000, 11, 0, PUBLISHED], // tiny capacity for concurrency demos
+  ['Last Seats Concert', 'Sala Mica', 5, 6000, 11, 0, PUBLISHED], // small capacity for concurrency tests
   ['Symphonic Gala', 'Ateneul Roman', 600, 15000, 14, 1, PUBLISHED],
   ['Indie Film Festival', 'Cinema Elvire Popesco', 150, 3500, 21, 1, PUBLISHED],
   ['Free Coding Workshop', 'ASE Bucuresti', 40, 0, 28, 2, PUBLISHED],
@@ -54,7 +54,7 @@ await Event.bulkCreate(
   })),
 );
 
-// One reservation in each state. "Last Seats Concert" is left untouched for the concurrency demo.
+// Create one reservation in each state; leave "Last Seats Concert" empty for tests.
 const hold = async (userName, eventTitle, quantity, now) => {
   const user = await byEmail(userName);
   const event = await Event.findOne({ where: { title: eventTitle } });
@@ -63,8 +63,8 @@ const hold = async (userName, eventTitle, quantity, now) => {
   return { user, reservationId: reservation.id };
 };
 
-await hold('user4', 'Stand-up Comedy', 2, new Date(Date.now() - DAY)); // held yesterday...
-await sweepExpiredHolds(); // ...so it is EXPIRED now
+await hold('user4', 'Stand-up Comedy', 2, new Date(Date.now() - DAY));
+await sweepExpiredHolds();
 await confirmReservation(await hold('user1', 'Rock Night', 2));
 await confirmReservation(await hold('user2', 'Jazz in the Park', 1));
 const toCancel = await hold('user3', 'Rock Night', 3);

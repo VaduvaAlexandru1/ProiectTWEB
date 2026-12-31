@@ -18,7 +18,7 @@ const params = idParam('id');
 // Public
 router.get('/', validate({ query: listEventsQuery }), ctrl.list);
 
-// Organizer (own events) / admin. Declared before /:id, otherwise "mine" would be read as an id.
+// Must come before /:id so "mine" is not parsed as an id.
 router.get('/mine', ...managers, validate({ query: listManagedEventsQuery }), ctrl.listManaged);
 
 router.get('/:id', optionalAuth, validate({ params }), ctrl.getOne);

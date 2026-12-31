@@ -34,7 +34,7 @@ async function setStatus(payment, changes, { action, actorId = null, outcome }, 
 export async function chargeReservation({ reservationId, amountCents, actorId }) {
   await withWriteTransaction(async (transaction) => {
     const reservation = await Reservation.findByPk(reservationId, { transaction });
-    nextStatus(reservation.status, ReservationAction.CONFIRM); // 409 if no longer HELD: do not charge
+    nextStatus(reservation.status, ReservationAction.CONFIRM); // fail with 409 if not HELD
 
     const payment = await Payment.findOne({ where: { reservationId }, transaction });
     if (!payment) await Payment.create({ reservationId, amountCents }, { transaction });
@@ -53,9 +53,9 @@ export async function chargeReservation({ reservationId, amountCents, actorId })
 function recordFailure({ reservationId, code, actorId }) {
   return withWriteTransaction(async (transaction) => {
     const payment = await Payment.findOne({ where: { reservationId }, transaction });
-    // A parallel confirm of the same reservation may have settled it already.
+    // Another parallel request may have already updated this payment.
     if (payment.status !== PaymentStatus.PENDING) return;
-    // Only a decline proves that nothing was charged. After a timeout/provider error we do not know: stay PENDING.
+    // Mark FAILED only on decline; on timeout we do not know yet, so keep it PENDING.
     const status = code === 'PAYMENT_DECLINED' ? PaymentStatus.FAILED : PaymentStatus.PENDING;
     await setStatus(
       payment,
@@ -124,7 +124,7 @@ export async function reconcilePayments({ before = new Date() } = {}) {
       settled += 1;
     } catch (err) {
       if (!(err instanceof PaymentError)) throw err;
-      // Provider still down: try again on the next run.
+      // Provider error, will retry on the next run.
     }
   }
   return settled;

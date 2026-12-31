@@ -3,7 +3,7 @@ import { reconcilePayments } from '../services/paymentService.js';
 export function startPaymentReconciliationJob({ intervalMs, logger = console } = {}) {
   let running = false;
   const timer = setInterval(async () => {
-    if (running) return; // never overlap runs
+    if (running) return; // skip if previous run is still active
     running = true;
     try {
       const settled = await reconcilePayments({ before: new Date(Date.now() - intervalMs) });

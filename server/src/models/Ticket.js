@@ -13,7 +13,7 @@ export function initTicket(sequelize) {
       reservationId: { type: DataTypes.INTEGER, allowNull: false },
       eventId: { type: DataTypes.INTEGER, allowNull: false },
       userId: { type: DataTypes.INTEGER, allowNull: false },
-      // 1..quantity inside its reservation
+      // Seat index inside the reservation (1..quantity)
       seq: { type: DataTypes.INTEGER, allowNull: false },
       code: { type: DataTypes.STRING(64), allowNull: false, unique: true },
       status: {
@@ -29,7 +29,7 @@ export function initTicket(sequelize) {
       tableName: 'tickets',
       underscored: true,
       indexes: [
-        // A reservation can never be confirmed into duplicate tickets.
+        // Avoid duplicate tickets for the same reservation.
         { unique: true, fields: ['reservation_id', 'seq'] },
         { fields: ['user_id'] },
         { fields: ['event_id'] },

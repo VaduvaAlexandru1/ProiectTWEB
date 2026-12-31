@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     setupFiles: ['./tests/setupEnv.js'],
-    // Each test file uses its own SQLite file; run files sequentially for stable timing in CON tests.
+    // Run test files one by one to keep timing stable in concurrency tests.
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 20000,

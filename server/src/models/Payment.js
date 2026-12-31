@@ -15,9 +15,9 @@ export function initPayment(sequelize) {
   Payment.init(
     {
       id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-      // UNIQUE: one payment per reservation; a retry reuses the same row.
+      // One payment row per reservation (reused on retry).
       reservationId: { type: DataTypes.INTEGER, allowNull: false, unique: true },
-      // Reference received from the provider (null until we get an answer).
+      // Provider payment id (null until the provider answers).
       externalRef: { type: DataTypes.STRING(100), allowNull: true, unique: true },
       amountCents: { type: 'INTEGER NOT NULL CHECK (amount_cents >= 0)', allowNull: false },
       status: {
@@ -33,7 +33,6 @@ export function initPayment(sequelize) {
       modelName: 'Payment',
       tableName: 'payments',
       underscored: true,
-      // The reconciliation job looks up unsettled payments by status.
       indexes: [{ fields: ['status'] }],
     },
   );

@@ -10,7 +10,7 @@ export function createSequelize(storage = env.dbStorage) {
     retry: { match: [/SQLITE_BUSY/], max: 5 },
   });
 
-  // Configure each new physical connection (busy timeout guards against other processes, e.g. seed script).
+  // Set busyTimeout on every new SQLite connection.
   const cm = sequelize.connectionManager;
   const originalGetConnection = cm.getConnection.bind(cm);
   const configured = new WeakSet();

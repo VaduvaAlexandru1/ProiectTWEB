@@ -27,7 +27,7 @@ const snapshot = (r) => ({
 const newTicketCode = () => randomBytes(16).toString('hex');
 
 function assertCanAccess(reservation, user) {
-  // 404 (not 403) for other users' objects: do not reveal existence.
+  // Return 404 for other users' reservations to avoid exposing ids.
   if (!reservation || (reservation.userId !== user.id && user.role !== Roles.ADMIN)) {
     throw notFound('Reservation not found');
   }
@@ -45,7 +45,7 @@ async function takeSeats(eventId, quantity, transaction) {
 }
 
 async function releaseSeats(eventId, quantity, transaction) {
-  // CHECK (seats_available <= capacity) makes an accidental double release fail loudly.
+  // DB CHECK (seats_available <= capacity) prevents releasing too many seats.
   await Event.update(
     { seatsAvailable: db.sequelize.literal(`seats_available + ${Number(quantity)}`) },
     { where: { id: eventId }, transaction },
@@ -116,7 +116,7 @@ export async function createHold({ user, eventId, quantity, idempotencyKey, now 
       throw conflict('EVENT_STARTED', 'Event has already started');
     }
 
-    // Free seats from stale holds of this event first (lazy expiration, independent of the sweeper).
+    // Expire old holds on this event first to free their seats.
     await expireDueHolds({ transaction, eventId, now });
 
     if (!(await takeSeats(eventId, quantity, transaction))) {
@@ -160,7 +160,7 @@ export async function confirmReservation({ user, reservationId, now = () => new 
   assertCanAccess(reservation, user);
   if (reservation.userId !== user.id) throw notFound('Reservation not found'); // only the owner pays
 
-  // Fast-fail for obviously invalid transitions (authoritative check happens again below).
+  // Quick check before calling payment; checked again inside the DB transaction.
   nextStatus(reservation.status, ReservationAction.CONFIRM);
   if (new Date(reservation.expiresAt) <= now()) {
     await withWriteTransaction((t) => expireOne(reservation, now(), t));
@@ -236,7 +236,7 @@ export async function confirmReservation({ user, reservationId, now = () => new 
   });
 
   if (outcome.kind !== 'confirmed') {
-    // Confirmation lost the race (e.g. expired or cancelled): refund only if another confirm did NOT commit this paymentRef.
+    // If confirm lost the race (expired or cancelled), refund unless a parallel confirm already used this paymentRef.
     const adoptedByWinner = outcome.status === ReservationStatus.CONFIRMED && outcome.paymentRef === payment.ref;
     if (!adoptedByWinner) {
       await tryRefund({ reservationId: reservation.id, ref: payment.ref });

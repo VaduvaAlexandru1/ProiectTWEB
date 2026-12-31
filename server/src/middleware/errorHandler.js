@@ -42,12 +42,12 @@ export function errorHandler(err, req, res, next) {
     });
   }
 
-  // Malformed JSON body (express.json)
+  // Invalid JSON body
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Malformed JSON body' } });
   }
 
-  // Unknown error: log server-side, never leak internals to the client.
+  // Log unexpected errors on server, do not send internal details to client.
   if (!env.isTest) console.error('[unhandled]', err);
   return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
 }

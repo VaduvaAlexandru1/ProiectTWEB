@@ -21,7 +21,7 @@ const isManager = (event, user) => user?.role === Roles.ADMIN || (user?.role ===
 
 async function findManaged(eventId, user, transaction) {
   const event = await Event.findByPk(eventId, { transaction });
-  // A draft of somebody else must look like it does not exist.
+  // Hide draft events from other users.
   if (!event || (!isManager(event, user) && event.status === EventStatus.DRAFT)) throw notFound('Event not found');
   if (!isManager(event, user)) throw forbidden('Only the organizer of this event can change it');
   return event;
@@ -34,7 +34,7 @@ function auditEvent({ user, action, event, before = null, metadata = null }, tra
   );
 }
 
-// instr() avoids treating user-typed % and _ as LIKE wildcards.
+// Use instr() instead of LIKE so % and _ are treated as normal characters.
 const contains = (column, text) => sqlWhere(fn('instr', fn('lower', col(column)), fn('lower', text)), { [Op.gt]: 0 });
 
 async function findEvents(baseWhere, { q, venue, from, to, sort, order, page, pageSize }) {
@@ -46,7 +46,7 @@ async function findEvents(baseWhere, { q, venue, from, to, sort, order, page, pa
 
   const { rows, count } = await Event.findAndCountAll({
     where: { [Op.and]: conditions },
-    // id breaks ties, so an event never shows up on two pages
+    // Sort by id second to keep pagination order stable.
     order: [[sort === 'title' ? fn('lower', col('title')) : sort, order], ['id', 'ASC']],
     limit: pageSize,
     offset: (page - 1) * pageSize,
@@ -87,7 +87,7 @@ export function updateEvent({ user, eventId, changes }) {
     const event = await findManaged(eventId, user, transaction);
     if (event.status === EventStatus.CANCELLED) throw conflict('EVENT_CANCELLED', 'A cancelled event cannot be changed');
 
-    // The price is read when a hold is confirmed, so changing it now would surprise users who already hold seats.
+    // Do not change the price after publish because active holds use it on confirm.
     const priceChanges = changes.priceCents !== undefined && changes.priceCents !== event.priceCents;
     if (priceChanges && event.status !== EventStatus.DRAFT) {
       throw conflict('PRICE_LOCKED', 'The price cannot be changed after the event is published');

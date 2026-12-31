@@ -43,7 +43,7 @@ router.post('/login', validate({ body: loginSchema }), async (req, res, next) =>
   try {
     const { email, password } = req.valid.body;
     const user = await User.findOne({ where: { email: email.toLowerCase() } });
-    // Same error for unknown email and wrong password (no user enumeration).
+    // Return the same error for wrong email or wrong password.
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
       throw unauthorized('Invalid email or password');
     }

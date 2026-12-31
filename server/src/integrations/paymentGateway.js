@@ -62,7 +62,7 @@ export const paymentGateway = {
   refund({ ref }) {
     return withTimeout(
       provider(() => {
-        // A ref from before a restart is unknown here (in-memory ledger); it is accepted as refunded.
+        // Charges stay in memory, so an old ref after restart is treated as refunded.
         const charge = this.getCharge(ref);
         if (charge) charge.status = 'REFUNDED';
         return { ref, status: 'REFUNDED' };

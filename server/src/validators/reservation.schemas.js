@@ -11,7 +11,7 @@ export const createHoldBody = z
   })
   .strict();
 
-// Client-generated (e.g. crypto.randomUUID()); same key => same reservation.
+// Unique key sent by the client so retries return the same reservation.
 export const idempotencyKeySchema = z
   .string({ error: 'Idempotency-Key header is required' })
   .trim()

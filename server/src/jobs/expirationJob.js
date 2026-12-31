@@ -3,7 +3,7 @@ import { sweepExpiredHolds } from '../services/reservationService.js';
 export function startExpirationJob({ intervalMs, logger = console } = {}) {
   let running = false;
   const timer = setInterval(async () => {
-    if (running) return; // never overlap sweeps
+    if (running) return; // skip if previous run is still active
     running = true;
     try {
       const expired = await sweepExpiredHolds();
