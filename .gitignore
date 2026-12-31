@@ -8,4 +8,5 @@ server/data/
 coverage/
 dist/
 *.zip
+!releases/*.zip
 .DS_Store
