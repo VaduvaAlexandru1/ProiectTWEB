@@ -12,10 +12,7 @@ import {
 } from '../services/authService.js';
 import { AppError, unauthorized } from '../utils/errors.js';
 
-/**
- * NOTE (Phase 1): minimal auth endpoints (owner: Tudor).
- * Public registration always creates a USER; privileged roles come from seed/admin.
- */
+/** Public registration always creates a USER; privileged roles are provisioned via seed/admin. */
 const router = Router();
 
 const registerSchema = z.object({

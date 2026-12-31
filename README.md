@@ -129,6 +129,7 @@ Porniți serverul cu `PAYMENT_MODE` diferit de `success`, de exemplu `PAYMENT_MO
 - [Cerințe: roluri, fluxuri, criterii de acceptare](docs/requirements.md)
 - [Arhitectură, schemă DB, mașina de stări și API](docs/architecture.md)
 - [ADR 001 — Concurență și consistență (CON)](docs/adr/001-concurrency.md)
+- [ADR 002 — Jurnalizare și reconstrucție (AUD)](docs/adr/002-audit.md)
+- [Plan de testare și raport coverage](docs/testing.md)
 - [Profil de sarcină și capacitate](docs/capacity.md)
 - [Utilizarea AI și cazuri tehnice individuale](docs/ai-usage.md)
-- [Plan Phase 1](PHASE1.md) și [Checklist general M1–M3](TODO.md)

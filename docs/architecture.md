@@ -59,11 +59,12 @@ server/
       auth.routes.js                # /api/auth/*
       event.routes.js               # /api/events, /api/events/mine, /api/events/:id/*
       reservation.routes.js         # /api/events/:eventId/reservations, /api/reservations/*, /api/tickets/*
+      audit.routes.js               # /api/admin/audit, /api/tickets/:id/history
   seed/
-    seed.js                         # Date sintetice reproductibile (roluri + evenimente)
+    seed.js                         # Date sintetice reproductibile (roluri + evenimente + rezervări)
   tests/
     unit/                           # Mașina de stări, Mutex, errorHandler, simulator plată, joburi
-    integration/                    # Fluxuri API, permisiuni, invariante DB, scenarii CON (20+ concurente)
+    integration/                    # Fluxuri API, permisiuni, invariante DB, scenarii CON și AUD
 ```
 
 ## 3. Schema Bazei de Date și Constrângeri de Integritate
@@ -179,7 +180,7 @@ stateDiagram-v2
 
 Orice tranziție în afara celor de mai sus întoarce `409 Conflict` cu codul `INVALID_TRANSITION`.
 
-## 5. Contractul API REST (Phase 1)
+## 5. Contractul API REST
 
 Toate erorile respectă formatul `{ "error": { "code": "...", "message": "...", "details"?: ... } }`.
 
@@ -204,7 +205,8 @@ Toate erorile respectă formatul `{ "error": { "code": "...", "message": "...", 
 | `GET /api/reservations/:id` | Owner / `ADMIN` | Detalii rezervare + bilete (`404` pentru obiectele altui utilizator, fără divulgarea existenței). |
 | `GET /api/tickets/me` | Autentificat | Lista paginată/filtrată (`page`, `pageSize`, `status`) a biletelor proprii. |
 | `GET /api/tickets/:id` | Owner / `ADMIN` | Detalii bilet. |
-| `GET /api/admin/audit`, `/api/tickets/:id/history` | *În curs (Tudor)* | Interogare audit și reconstrucția ciclului de viață al biletului (AUD). |
+| `GET /api/tickets/:id/history` | Owner / `ADMIN` | Reconstrucția completă a ciclului de viață al biletului din audit (rezervare, plată, bilete). |
+| `GET /api/admin/audit` | `ADMIN` | Interogare paginată și filtrată a jurnalului de audit (`entityType`, `entityId`, `actorId`, `action`, `outcome`, `from`, `to`). |
 
 ## 6. Securitate de bază
 

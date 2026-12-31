@@ -1,9 +1,8 @@
 import { AuditLog } from '../models/index.js';
 
 /**
- * NOTE (Phase 1): minimal transactional audit writer (owner of AUD package: Tudor).
- * Always pass the same transaction as the business change, so the change and its
- * audit record commit or roll back together.
+ * Transactional audit writer. Pass the same transaction as the business mutation
+ * so the state change and its audit record commit or roll back together.
  */
 export const AuditAction = Object.freeze({
   RESERVATION_HELD: 'RESERVATION_HELD',

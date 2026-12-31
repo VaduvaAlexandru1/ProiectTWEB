@@ -1,16 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { Op } from 'sequelize';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { Roles } from '../models/index.js';
-import { AuditLog, Ticket, Reservation, Payment } from '../models/index.js';
-import { Op } from 'sequelize';
+import { Roles, AuditLog, Ticket, Reservation, Payment } from '../models/index.js';
+import { notFound } from '../utils/errors.js';
 
-/**
- * Admin Audit Router — GET /api/admin/audit
- * Admin-only paginated audit log query.
- * Supports filtering by entityType, entityId, actorId, action, outcome, and date range.
- */
 export const adminAuditRouter = Router();
 
 const adminAuditQuery = z.object({
@@ -25,6 +20,7 @@ const adminAuditQuery = z.object({
   to: z.iso.datetime({ offset: true }).optional(),
 });
 
+/** GET /api/admin/audit — paginated, filterable audit log query (ADMIN only). */
 adminAuditRouter.get(
   '/',
   requireAuth,
@@ -57,18 +53,15 @@ adminAuditRouter.get(
     } catch (err) {
       next(err);
     }
-  }
+  },
 );
 
-/**
- * Ticket History Router — GET /api/tickets/:id/history
- * Reconstructs the complete lifecycle of a ticket from audit logs.
- * Accessible by ticket owner or ADMIN.
- * Returns chronological audit entries for the ticket, its parent reservation,
- * sibling tickets, and the associated payment.
- */
 export const ticketHistoryRouter = Router();
 
+/**
+ * GET /api/tickets/:id/history — reconstructs a ticket's full lifecycle from audit records
+ * (reservation, payment, ticket and sibling tickets from the same reservation).
+ */
 ticketHistoryRouter.get(
   '/:id/history',
   requireAuth,
@@ -76,72 +69,38 @@ ticketHistoryRouter.get(
   async (req, res, next) => {
     try {
       const ticketId = req.valid.params.id;
-
-      // First, verify the ticket exists and user has access
       const ticket = await Ticket.findByPk(ticketId, {
-        include: [
-          { model: Reservation, as: 'reservation', attributes: ['id', 'quantity', 'status'] },
-        ],
+        include: [{ model: Reservation, as: 'reservation', attributes: ['id', 'quantity', 'status'] }],
       });
 
-      if (!ticket) {
-        return res.status(404).json({
-          error: { code: 'NOT_FOUND', message: 'Ticket not found' },
-        });
+      if (!ticket || (ticket.userId !== req.user.id && req.user.role !== Roles.ADMIN)) {
+        throw notFound('Ticket not found');
       }
 
-      // Ownership check (same as getTicket in reservationService)
-      if (ticket.userId !== req.user.id && req.user.role !== Roles.ADMIN) {
-        return res.status(404).json({
-          error: { code: 'NOT_FOUND', message: 'Ticket not found' },
-        });
-      }
+      const { reservationId } = ticket;
+      const ascOrder = [['createdAt', 'ASC'], ['id', 'ASC']];
 
-      const reservationId = ticket.reservationId;
+      const [siblingTickets, payment, ticketLogs, reservationLogs] = await Promise.all([
+        Ticket.findAll({ where: { reservationId, id: { [Op.ne]: ticketId } }, attributes: ['id'] }),
+        Payment.findOne({ where: { reservationId } }),
+        AuditLog.findAll({ where: { entityType: 'Ticket', entityId: ticketId }, order: ascOrder }),
+        AuditLog.findAll({ where: { entityType: 'Reservation', entityId: reservationId }, order: ascOrder }),
+      ]);
 
-      // Get all audit logs for this ticket
-      const ticketLogs = await AuditLog.findAll({
-        where: { entityType: 'Ticket', entityId: ticketId },
-        order: [['createdAt', 'ASC'], ['id', 'ASC']],
-      });
+      const siblingIds = siblingTickets.map((t) => t.id);
+      const [siblingTicketLogs, paymentLogs] = await Promise.all([
+        siblingIds.length > 0
+          ? AuditLog.findAll({ where: { entityType: 'Ticket', entityId: siblingIds }, order: ascOrder })
+          : [],
+        payment ? AuditLog.findAll({ where: { entityType: 'Payment', entityId: payment.id }, order: ascOrder }) : [],
+      ]);
 
-      // Get all audit logs for the parent reservation
-      const reservationLogs = await AuditLog.findAll({
-        where: { entityType: 'Reservation', entityId: reservationId },
-        order: [['createdAt', 'ASC'], ['id', 'ASC']],
-      });
-
-      // Get all audit logs for OTHER tickets in the same reservation (for context, excluding current)
-      const siblingTicketIds = (await Ticket.findAll({
-        where: { reservationId, id: { [Op.ne]: ticketId } },
-        attributes: ['id'],
-      })).map((t) => t.id);
-
-      const siblingTicketLogs = siblingTicketIds.length > 0
-        ? await AuditLog.findAll({
-            where: { entityType: 'Ticket', entityId: siblingTicketIds },
-            order: [['createdAt', 'ASC'], ['id', 'ASC']],
-          })
-        : [];
-
-      // Get payment audit logs for the reservation's payment
-      const payment = await Payment.findOne({ where: { reservationId } });
-      const paymentLogs = payment
-        ? await AuditLog.findAll({
-            where: { entityType: 'Payment', entityId: payment.id },
-            order: [['createdAt', 'ASC'], ['id', 'ASC']],
-          })
-        : [];
-
-      // Combine and sort all logs chronologically
       const allLogs = [...ticketLogs, ...reservationLogs, ...siblingTicketLogs, ...paymentLogs].sort((a, b) => {
         const timeDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-        if (timeDiff !== 0) return timeDiff;
-        return a.id - b.id;
+        return timeDiff !== 0 ? timeDiff : a.id - b.id;
       });
 
-      // Build a structured history
-      const history = {
+      res.json({
         ticket: {
           id: ticket.id,
           code: ticket.code,
@@ -157,12 +116,14 @@ ticketHistoryRouter.get(
           quantity: ticket.reservation?.quantity ?? null,
           status: ticket.reservation?.status ?? null,
         },
-        payment: payment ? {
-          id: payment.id,
-          status: payment.status,
-          amountCents: payment.amountCents,
-          externalRef: payment.externalRef,
-        } : null,
+        payment: payment
+          ? {
+              id: payment.id,
+              status: payment.status,
+              amountCents: payment.amountCents,
+              externalRef: payment.externalRef,
+            }
+          : null,
         timeline: allLogs.map((log) => ({
           id: log.id,
           timestamp: log.createdAt,
@@ -175,11 +136,9 @@ ticketHistoryRouter.get(
           after: log.after,
           metadata: log.metadata,
         })),
-      };
-
-      res.json(history);
+      });
     } catch (err) {
       next(err);
     }
-  }
+  },
 );

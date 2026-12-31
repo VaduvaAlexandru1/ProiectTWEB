@@ -1,8 +1,7 @@
-# Plan de Testare și Raport Coverage Inițial
+# Plan de Testare și Raport de Acoperire (Coverage)
 
 **Proiect:** Event Ticketing & Reservations (CON + AUD)  
-**Echipă:** Văduva Alexandru, Radu Cosmin, Tudor Sebastian  
-**Data:** 2026-12-30
+**Echipă:** Văduva Alexandru, Radu Cosmin, Tudor Sebastian
 
 ---
 
@@ -10,169 +9,97 @@
 
 | Nivel | Instrumente | Obiectiv |
 |-------|-------------|----------|
-| **Unit** | Vitest | Reguli business pure (state machine, mutex, error mapping) — rapide, izolate, fără DB. |
-| **Integrare** | Vitest + Supertest | Fluxuri API complete împotriva unui SQLite real (fișier temporar per suite) — validare, auth, autorizare, invariante DB, concurență. |
-| **CON (pachet obligatoriu)** | Vitest + Supertest (concurente) | Scenarii de cursă: 25+ cereri simultane pe capacitate limitată; expirare vs confirmare; idempotență concurentă. |
-| **AUD (pachet obligatoriu)** | Vitest + Supertest | Reconstrucție istoric bilet via `/api/tickets/:id/history`; imutabilitate audit; query admin paginat/filtrat. |
-| **Negative** | Vitest + Supertest | Input invalid (400), neautentificat (401), rol greșit (403), obiect altui user (404 no-leak). |
-| **Coverage** | `@vitest/coverage-v8` | Praguri: **≥70% statements**, **≥60% branches**. Excluderi: `seed/`, `tests/`, `config/env.js` (doar config). |
+| **Unit** | Vitest | Reguli de business și componente izolate (mașina de stări, mutex FIFO, maparea erorilor, simulatorul de plată, joburile periodice). |
+| **Integrare** | Vitest + Supertest | Fluxuri HTTP complete pe bază SQLite pe fișier (câte o bază izolată per fișier de test): auth, evenimente, rezervări, plăți, invariante DB. |
+| **CON (pachet obligatoriu)** | Vitest + Supertest | Scenarii concurente: 25–40 cereri simultane pe capacitate limitată, reducere de capacitate concurentă cu hold-uri, expirare vs. confirmare, idempotență concurentă. |
+| **AUD (pachet obligatoriu)** | Vitest + Supertest | Reconstrucția ciclului de viață al biletului (`/api/tickets/:id/history`), interogare admin paginată/filtrată (`/api/admin/audit`), imutabilitatea jurnalului. |
+| **Negative** | Vitest + Supertest | Date invalide (`400`), neautentificat (`401`), rol insuficient (`403`), acces la obiectul altui utilizator (`404` fără divulgarea existenței). |
+| **Coverage** | `@vitest/coverage-v8` | Praguri impuse automat în `vitest.config.js`: **>= 70% statements**, **>= 60% branches** pe `server/src/**/*.js` (cu excepția `src/server.js`). |
 
 ---
 
-## 2. Structura testelor (actuală)
+## 2. Structura testelor (`12` fișiere, `171` teste)
 
-```
+```text
 server/tests/
-├── helpers.js                    # Fixtures: DB per suite, users, events, auth tokens
-├── setupEnv.js                   # Variabile de mediu pentru test (JWT_SECRET, etc.)
-├── unit/
-│   ├── reservationStateMachine.test.js   # Tranziții valide/invalide, stări terminale
-│   ├── mutex.test.js                     # FIFO, release on throw
-│   ├── expirationJob.test.js             # Sweep periodic, prevenire overlap
-│   └── errorHandler.test.js              # Mapping AppError, ZodError, SequelizeError
-└── integration/
-    ├── auth.test.js                      # Register, login, logout, /me, duplicate email, wrong pass
-    ├── reservations.test.js              # Happy path, validare, business rules, idempotency,
-                                          # state transitions, payment failures, authz, listare, audit trail, DB invariants
-    ├── concurrency.test.js               # CON: 25 users/5 seats, 40 mixed qty/12 seats,
-                                          # holds+confirms+cancels concurrent, duplicate Idempotency-Key,
-                                          # confirm race, expiration vs confirm (single + batch 20)
-    └── audit.test.js                     # AUD: admin audit query (paginare, filtre, authz),
-                                          # ticket history (owner/admin, 404 no-leak, timeline complet,
-                                          # expirare actorId=null, imutabilitate model)
+  helpers.js                                # DB SQLite per suite, server HTTP partajat, fixtures user/event
+  setupEnv.js                               # Variabile de mediu pentru rularea deterministă a testelor
+  unit/
+    reservationStateMachine.test.js         # Tranziții valide/invalide, stări terminale (16 teste)
+    paymentGateway.test.js                  # Moduri success/decline/error/timeout/lost-response, idempotență (7 teste)
+    errorHandler.test.js                    # Formatul standard pt. AppError, ZodError, SequelizeError (5 teste)
+    mutex.test.js                           # Ordine FIFO și eliberarea lock-ului la excepție (2 teste)
+    expirationJob.test.js                   # Rulări periodice, prevenire suprapunere, tratare erori (2 teste)
+    paymentReconciliationJob.test.js        # Pornire/oprire și prevenire suprapunere reconciliere (1 test)
+  integration/
+    events.test.js                          # CRUD, filtrare/ordonare/paginare, publish/cancel, cursă pe capacitate (45 teste)
+    reservations.test.js                    # Flux complet hold->confirm->cancel, validare, permisiuni, CHECK/UNIQUE DB (42 teste)
+    audit.test.js                           # AUD: /api/admin/audit, /api/tickets/:id/history, imutabilitate (23 teste)
+    payments.test.js                        # Înregistrări Payment, timeout/lost-response, reconciliere și refund (12 teste)
+    concurrency.test.js                     # CON: 25 useri/5 locuri, 40 cantități mixte, expirare vs confirmare (9 teste)
+    auth.test.js                            # Register, login cookie/Bearer, logout, /me, protecție enumerare (7 teste)
 ```
 
 ---
 
 ## 3. Scenarii critice acoperite
 
-| Pachet | Scenariu | Fișier test | Status |
-|--------|----------|-------------|--------|
-| **CON** | 25 cereri simultane pe 5 locuri → exact 5 succese, 20 `409 SOLD_OUT`, DB consistent | `concurrency.test.js` | ✅ |
-| **CON** | 40 cereri cantități mixte (1–4) pe capacitate 12 → suma alocată ≤ 12 | `concurrency.test.js` | ✅ |
-| **CON** | Hold + confirm + cancel concurente + noi cereri → contor exact | `concurrency.test.js` | ✅ |
-| **CON** | 10 cereri concurente același `Idempotency-Key` → 1 rezervare | `concurrency.test.js` | ✅ |
-| **CON** | 10 confirmări concurente aceeași rezervare → bilete o singură dată | `concurrency.test.js` | ✅ |
-| **CON** | Expirare în timpul plății câștigă cursa → 409, refund automat, 0 bilete | `concurrency.test.js` | ✅ |
-| **CON** | Confirmare commită prima → sweep ulterioară nu expiră | `concurrency.test.js` | ✅ |
-| **CON** | Deadline verificat atomic în tranzacția de confirmare | `concurrency.test.js` | ✅ |
-| **CON** | Lot 20 rezervări la limită: confirmări + sweep → fiecare o singură tranziție | `concurrency.test.js` | ✅ |
-| **AUD** | `GET /api/admin/audit` paginat + filtre (entityType, entityId, actorId, action, outcome, date) | `audit.test.js` | ✅ |
-| **AUD** | `GET /api/tickets/:id/history` — owner/Admin 200, alții 404 no-leak | `audit.test.js` | ✅ |
-| **AUD** | Timeline complet: HELD → CONFIRMED → TICKET_ISSUED(xN) → CANCELLED → TICKET_CANCELLED(xN) | `audit.test.js` | ✅ |
-| **AUD** | Expirare auditată ca system action (`actorId: null`) | `audit.test.js` | ✅ |
-| **AUD** | Imutabilitate: update/destroy/bulk pe model → `403 AUDIT_IMMUTABLE` | `audit.test.js` + `reservations.test.js` | ✅ |
-| **Auth** | Register/Login/Logout/Me, cookie httpOnly, fără hash în răspuns | `auth.test.js` | ✅ |
-| **Auth** | 401 neautentificat / token invalid; 403 rol greșit; 404 obiect altui user | `reservations.test.js` | ✅ |
-| **Validare** | Zod: body, params, query — 400 cu detalii câmpuri | `reservations.test.js` | ✅ |
-| **Invariante DB** | CHECK `seats_available >= 0`, `seats_available <= capacity`, UNIQUE ticket/reservation, CHECK status | `reservations.test.js` | ✅ |
+| Zonă | Scenariu verificat | Fișier |
+|------|--------------------|--------|
+| **CON** | 25 cereri simultane pe 5 locuri: exact 5 `201`, 20 `409 SOLD_OUT`, `seats_available = 0` în DB | `concurrency.test.js` |
+| **CON** | 40 cereri cu cantități mixte (1–4) pe 12 locuri: fără supraalocare, contor egal cu suma rezervărilor active | `concurrency.test.js` |
+| **CON** | Hold + confirm + cancel simultane cu cereri noi pe locurile eliberate | `concurrency.test.js` |
+| **CON** | 20 hold-uri concurente cu o reducere de capacitate (`PATCH /api/events/:id`) | `events.test.js` |
+| **CON** | 10 cereri simultane cu același `Idempotency-Key` -> o singură rezervare; 10 confirmări simultane -> o singură încasare | `concurrency.test.js`, `payments.test.js` |
+| **CON** | Expirare vs. confirmare (1 rezervare cu plată lentă + lot de 20 rezervări la limită): o singură tranziție din `HELD`, refund automat la învins | `concurrency.test.js` |
+| **AUD** | `GET /api/admin/audit` doar `ADMIN`, paginat și filtrat (`entityType`, `entityId`, `actorId`, `action`, `outcome`, `from`, `to`) | `audit.test.js` |
+| **AUD** | `GET /api/tickets/:id/history` reconstruiește cronologic: `RESERVATION_HELD -> PAYMENT_SUCCEEDED -> RESERVATION_CONFIRMED -> TICKET_ISSUED -> TICKET_CANCELLED -> RESERVATION_CANCELLED -> PAYMENT_REFUNDED` | `audit.test.js` |
+| **AUD** | Expirarea automată este jurnalizată ca acțiune de sistem (`actorId: null`) | `audit.test.js` |
+| **AUD** | Imutabilitate: `update` / `destroy` / `bulkUpdate` / `bulkDestroy` pe `AuditLog` aruncă `403 AUDIT_IMMUTABLE`; nu există rute de modificare | `audit.test.js`, `reservations.test.js` |
+| **Events** | Filtrare (`q` fără wildcard injection `%`/`_`, `venue`, `from`, `to`), ordonare (`startsAt`, `title`), paginare stabilă | `events.test.js` |
+| **Events** | Anularea unui eveniment anulează atomic rezervările și biletele active și rambursează plățile (inclusiv o plată aflată în zbor) | `events.test.js` |
+| **Payments** | Timeout cu răspuns pierdut (`lost-response`): rezervarea rămâne `HELD`, reîncercarea nu taxează dublu, iar dacă expiră, `reconcilePayments()` returnează banii | `payments.test.js` |
+| **Auth & DB** | `401` fără/cu token invalid, `403` rol greșit, `404` pe resursele altui user; constrângeri SQLite `CHECK` și `UNIQUE` verificate cu SQL brut | `auth.test.js`, `reservations.test.js` |
 
 ---
 
-## 4. Raport Coverage (inițial)
+## 4. Raport de acoperire (Coverage)
 
-Rulare: `cd server && npm run test:coverage`
+Comandă: `cd server && npm run test:coverage`
 
-| Metric | Target | Actual (estimativ) | Note |
-|--------|--------|-------------------|------|
-| **Statements** | ≥70% | ~85%+ | Business logic, services, controllers, middleware acoperite |
-| **Branches** | ≥60% | ~75%+ | State machine, tranziții, error paths, authz branches |
-| **Functions** | — | ~80%+ | |
-| **Lines** | — | ~85%+ | |
+| Metrică | Prag proiect | Măsurat (v8) |
+|---------|--------------|--------------|
+| **Statements** | >= 70% | **96.76%** |
+| **Branches** | >= 60% | **88.88%** |
+| **Functions** | — | **100%** |
+| **Lines** | — | **98.60%** |
 
-**Excluderi din coverage:**
-- `server/seed/**` — script de seed, nu logică de business
-- `server/tests/**` — cod de test
-- `server/src/config/env.js` — doar citire config
-- `server/vitest.config.js` — config test
+**Excluderi documentate (`vitest.config.js`):**
+- `src/server.js` — doar bootstrap-ul procesului (`listen` + semnale `SIGINT`/`SIGTERM`), în timp ce aplicația Express din `src/app.js` este testată integral (100%);
+- `seed/`, `tests/`, `node_modules/` și fișierele de configurare ale uneltelor (`eslint.config.js`, `vitest.config.js`).
 
-**Zone cu coverage mai scăzut (riscuri):**
-1. `server/src/jobs/expirationJob.js` — job de fundal, testat parțial (unit: pornire/oprire, overlap)
-2. `server/src/integrations/paymentGateway.js` — simulator, moduri `decline`/`timeout` testate în integrare
-3. `server/src/routes/audit.routes.js` — nou, testat prin `audit.test.js` (integrare)
-4. `server/src/models/Event.js` — hook `beforeValidate` (seatsAvailable default) — testat indirect
+**Lacune rămase și riscuri asociate:**
+1. **Ramuri de eroare neprevăzută (500) în controllere/rute (`~3–6%` linii neacoperite în `controllers/` și `audit.routes.js`):** ramurile `catch (err) { next(err); }` pentru excepții interne neașteptate din DB; mecanismul central din `errorHandler.js` este însă acoperit prin teste unitare dedicate.
+2. **Testare pe un singur proces Node.js:** testele de concurență rulează împotriva unui singur proces HTTP cu SQLite WAL; rularea multi-proces peste același fișier SQLite nu este ținta arhitecturii și este documentată ca limită în `docs/adr/001-concurrency.md`.
+3. **Lipsa testelor E2E în browser și a testului de încărcare susținută în această etapă:** sunt planificate pentru etapa următoare (împreună cu interfața React și scriptul k6/Artillery descris în `docs/capacity.md`).
 
 ---
 
-## 5. Rulare teste
+## 5. Comenzi de verificare
 
 ```bash
 cd server
 
-# Toate testele (unit + integrare + CON + AUD)
+# Toate cele 171 de teste
 npm test
 
-# Doar unit
-npx vitest run tests/unit
-
-# Doar integrare
-npx vitest run tests/integration
-
-# Doar CON (concurrency)
+# Doar pachetul CON / doar pachetul AUD
 npx vitest run tests/integration/concurrency.test.js
-
-# Doar AUD (audit)
 npx vitest run tests/integration/audit.test.js
 
-# Coverage cu raport HTML
+# Coverage (text în consolă + raport HTML în server/coverage/index.html)
 npm run test:coverage
-# Raport: server/coverage/index.html
+
+# Verificare statică ESLint
+npm run lint
 ```
-
----
-
-## 6. Testare manuală (demo)
-
-```bash
-# 1. Pornește serverul (după seed)
-cd server && npm run dev
-
-# 2. Login user
-TOKEN=$(curl -s http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"user1@demo.test","password":"Password123!"}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
-
-# 3. Hold 2 locuri (event 1 = Last Seats Concert, cap=5)
-curl -i -X POST http://localhost:3000/api/events/1/reservations \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Idempotency-Key: demo-hold-0001" \
-  -H "Content-Type: application/json" \
-  -d '{"quantity":2}'
-
-# 4. Confirmă → plată + bilete
-curl -i -X POST http://localhost:3000/api/reservations/1/confirm \
-  -H "Authorization: Bearer $TOKEN"
-
-# 5. Vezi biletele
-curl -s http://localhost:3000/api/tickets/me -H "Authorization: Bearer $TOKEN"
-
-# 6. Istoric bilet (AUD)
-curl -s http://localhost:3000/api/tickets/1/history -H "Authorization: Bearer $TOKEN"
-
-# 7. Admin audit (nevoie cont admin)
-ADMIN_TOKEN=$(curl -s http://localhost:3000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@demo.test","password":"Password123!"}' | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
-curl -s "http://localhost:3000/api/admin/audit?entityType=Reservation&entityId=1" -H "Authorization: Bearer $ADMIN_TOKEN"
-```
-
----
-
-## 7. Load test (planificat M3)
-
-- **Instrument:** k6 sau Artillery
-- **Niveluri:** 3 (ex. 10, 50, 100 RPS)
-- **Metrice:** throughput (req/s), p50/p95/p99 latencies, error rate, CPU/RAM
-- **Output:** `docs/capacity.md` cu estimare capacitate și bottleneck-uri identificate
-
----
-
-## 8. Definition of Done — Testare
-
-- [x] Toate testele unit + integrare + CON + AUD trec (`npm test` → 106/106 passed)
-- [x] Coverage ≥70% statements / ≥60% branches (`npm run test:coverage`)
-- [x] Scenarii CON verificate: 25 concurrent pe 5 seats, expirare vs confirmare, idempotență concurentă
-- [x] Scenarii AUD verificate: reconstrucție bilet, imutabilitate, query admin
-- [x] Teste negative: 400/401/403/404 cu format eroare standard
-- [ ] Load test k6/Artillery (M3)
-- [ ] `docs/capacity.md` finalizat (M3)

@@ -7,4 +7,5 @@ node_modules/
 server/data/
 coverage/
 dist/
+*.zip
 .DS_Store

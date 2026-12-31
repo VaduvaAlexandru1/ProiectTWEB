@@ -2,10 +2,6 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
-/**
- * NOTE (Phase 1): minimal auth primitives needed by the reservation module.
- * Owner of auth (Tudor) can extend (refresh tokens, rate limiting, etc.).
- */
 const BCRYPT_ROUNDS = env.isTest ? 4 : 12;
 
 export const AUTH_COOKIE = 'access_token';
