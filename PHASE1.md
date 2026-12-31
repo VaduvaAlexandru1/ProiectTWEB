@@ -47,12 +47,12 @@ server/
 - [x] Seed sintetic: 3 useri/rol, ~10 evenimente, locuri, câteva rezervări (`npm run seed`)
 
 ## 3. Autentificare și autorizare — *T*
-- [ ] `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
-- [ ] Parole cu bcrypt; JWT în cookie `httpOnly`, `sameSite=lax`
-- [ ] Middleware `requireAuth`, `requireRole(...roles)`
-- [ ] Verificare **ownership** per obiect (un user vede doar rezervările/biletele lui; organizatorul doar evenimentele lui)
-- [ ] Fără `passwordHash` în răspunsuri/loguri
-- [ ] CORS restrâns la `CORS_ORIGIN`, `helmet`, rate-limit pe login (opțional)
+- [x] `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- [x] Parole cu bcrypt; JWT în cookie `httpOnly`, `sameSite=lax`
+- [x] Middleware `requireAuth`, `requireRole(...roles)`
+- [x] Verificare **ownership** per obiect (un user vede doar rezervările/biletele lui; organizatorul doar evenimentele lui)
+- [x] Fără `passwordHash` în răspunsuri/loguri
+- [x] CORS restrâns la `CORS_ORIGIN`, `helmet`, rate-limit pe login (opțional)
 
 ## 4. Evenimente — *R*
 - [x] `GET /api/events` — **filtrare** (dată, locație, text), **ordonare** (`sort=startsAt|title`), **paginare** (`page`, `pageSize`, răspuns cu `total`)
@@ -79,11 +79,11 @@ HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
 - [x] Tranziții invalide → `409 Conflict`; rezervare inexistentă/altcuiva → `404`/`403`
 
 ## 6. Audit (AUD) — *T*
-- [ ] `auditService.record(tx, {...})` apelat **în aceeași tranzacție** cu modificarea
-- [ ] Auditate: login, creare/publicare/anulare eveniment, hold, confirm, expire, cancel, emitere/anulare bilet, încercări refuzate
-- [ ] Model fără update/delete (hook-uri Sequelize `beforeUpdate/beforeDestroy` aruncă eroare + niciun endpoint de modificare)
-- [ ] `GET /api/admin/audit?entityType=&entityId=` — doar ADMIN, paginat
-- [ ] `GET /api/tickets/:id/history` — reconstrucția ciclului de viață al biletului (rezervare → plată → bilet → anulare)
+- [x] `auditService.record(tx, {...})` apelat **în aceeași tranzacție** cu modificarea
+- [x] Auditate: login, creare/publicare/anulare eveniment, hold, confirm, expire, cancel, emitere/anulare bilet, încercări refuzate
+- [x] Model fără update/delete (hook-uri Sequelize `beforeUpdate/beforeDestroy` aruncă eroare + niciun endpoint de modificare)
+- [x] `GET /api/admin/audit?entityType=&entityId=` — doar ADMIN, paginat
+- [x] `GET /api/tickets/:id/history` — reconstrucția ciclului de viață al biletului (rezervare → plată → bilet → anulare)
 
 ## 7. Integrare externă (simulator plată) — *R*
 - [x] `integrations/paymentGateway.js` cu contract documentat (`charge(reservationId, amount) → { ref, status }`)
@@ -93,11 +93,11 @@ HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
 ## 8. Teste — toți
 - [x] **Unit** (A): mașina de stări — tranziții valide/invalide
 - [x] **Integrare** (R): auth, events CRUD, filtrare/paginare, rezervare → confirmare → bilet
-- [ ] **Negative** (T): validare (400), neautentificat (401), rol greșit (403), obiect altui user (403/404)
+- [x] **Negative** (T): validare (400), neautentificat (401), rol greșit (403), obiect altui user (403/404)
 - [x] **CON** (A): 20+ cereri concurente pe un eveniment cu capacitate mică → exact `capacity` succese, restul 409, verificat în DB
 - [x] **CON** (A): expirare vs confirmare simultan → o singură tranziție câștigă
 - [x] **CON**: cereri duplicate cu același `Idempotency-Key` → o singură rezervare
-- [ ] **AUD** (T): istoricul complet al unui bilet; user obișnuit nu poate modifica/șterge audit
+- [x] **AUD** (T): istoricul complet al unui bilet; user obișnuit nu poate modifica/șterge audit
 - [x] DB în memorie/fișier temporar per test suite
 - [x] Raport coverage (`npm run test:coverage`) — țintă ≥70% stmt / ≥60% branch
 
@@ -105,8 +105,8 @@ HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
 - [x] `docs/requirements.md` — roluri, ≥3 fluxuri cu criterii de acceptare, invariante (R)
 - [x] `docs/architecture.md` — schiță, schemă DB, listă API, mașina de stări (A)
 - [x] `docs/adr/001-concurrency.md` — alternative: tranzacții vs UPDATE atomic vs lock optimist; limite SQLite (A)
-- [ ] `docs/adr/002-audit.md` — alternative: tabel tranzacțional vs event log vs hook-uri; limite integritate (T)
-- [ ] `docs/testing.md` — plan teste + coverage inițial (T)
+- [x] `docs/adr/002-audit.md` — alternative: tabel tranzacțional vs event log vs hook-uri; limite integritate (T)
+- [x] `docs/testing.md` — plan teste + coverage inițial (T)
 - [x] `docs/capacity.md` — profil de sarcină (200 rezervări, 20 concurente) — schiță (R)
 - [x] `README.md` — instalare, `.env`, seed, rulare, teste (A)
 
