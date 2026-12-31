@@ -11,13 +11,14 @@
 - [x] Schemă DB (Event, Seat/Capacity, Reservation, Ticket, User, AuditLog) cu constrângeri
 - [x] Listă endpointuri REST (API)
 - [x] `docs/architecture.md` — schiță arhitectură
-- [ ] Alternative CON (tranzacții, UNIQUE, UPDATE atomic, limite SQLite) și AUD
+- [x] Alternative CON (tranzacții, UNIQUE, UPDATE atomic, limite SQLite) — `docs/adr/001-concurrency.md`
+- [x] Alternative AUD (tabel tranzacțional, hook-uri, imutabilitate) — `docs/adr/002-audit.md`
 - [x] Profil de sarcină (200 rezervări, 20 cereri concurente, expirare configurabilă)
-- [ ] Plan teste (`docs/testing.md` inițial)
+- [x] Plan teste (`docs/testing.md`)
 - [ ] Schelet executabil: Express + Sequelize/SQLite + React/Vite (JS/ESM, fără TS)
 
 ## M2 — Backend/teste
-- [ ] Autentificare (parole hash-uite) + autorizare pe server (per operație și per obiect)
+- [x] Autentificare (parole hash-uite) + autorizare pe server (per operație și per obiect)
 - [x] CRUD evenimente/capacități (organizator/admin) — fără ștergere: evenimentele se anulează, ca să rămână istoricul
 - [x] Rezervare temporară, expirare automată, confirmare, anulare, emitere bilet
 - [x] Validare server + răspunsuri de eroare coerente
@@ -25,10 +26,10 @@
 - [x] Integrare API extern / simulator (ex. plată simulată) cu contract clar
 - [x] Securitate de bază: `.env`, CORS, politică cookie/token, fără date sensibile în loguri
 - [x] **CON:** invariante protejate în DB/tranzacții
-- [ ] **AUD:** tabel audit (actor, timp, obiect, acțiune, rezultat), needitabil de useri obișnuiți
+- [x] **AUD:** tabel audit (actor, timp, obiect, acțiune, rezultat), needitabil de useri obișnuiți
 - [x] Teste unitare (reguli business)
 - [x] Teste integrare (API + DB)
-- [ ] Teste negative (validare, permisiuni)
+- [x] Teste negative (validare, permisiuni)
 - [x] Raport coverage inițial
 - [x] Primul scenariu de pachet demonstrabil
 
@@ -37,16 +38,16 @@
 - [ ] ≥1 test E2E automatizat (Playwright/Cypress)
 - [x] **Test CON:** ≥20 cereri simultane la capacitate insuficientă → fără supraalocare (răspunsuri + stare DB)
 - [x] **Test CON:** cursa expirare vs confirmare
-- [ ] **Test AUD:** reconstituire completă istoric bilet
-- [ ] **Test AUD:** user obișnuit nu poate modifica logul
+- [x] **Test AUD:** reconstituire completă istoric bilet
+- [x] **Test AUD:** user obișnuit nu poate modifica logul
 - [ ] Coverage backend ≥70% statement / ≥60% branch + excluderi + raport lacune/riscuri
 - [ ] Load test (k6/Artillery) pe 3 niveluri: throughput, p50/p95, erori, CPU/RAM, mediu → `docs/capacity.md`
-- [ ] ADR-uri în `docs/adr/` pentru CON și AUD
+- [x] ADR-uri în `docs/adr/` pentru CON și AUD
 - [ ] `docs/packages/` — documentare pachete
 - [x] `docs/ai-usage.md`: rezumat AI + câte un caz tehnic per student
   - [x] Văduva Alexandru
   - [x] Radu Cosmin
-  - [ ] Tudor Sebastian
+  - [x] Tudor Sebastian
 - [ ] `README.md` (instalare, seed, rulare, teste, coverage, load test, build producție)
 - [x] `.env.example` fără chei, lockfile, seed sintetic
 - [ ] Commit-uri incrementale, contribuții atribuibile per membru

@@ -31,9 +31,9 @@
 
 ---
 
-### Caz tehnic — Tudor Sebastian *(de completat)*
+### Caz tehnic — Tudor Sebastian: Jurnal de audit imutabil și reconstrucție ciclu de viață bilet (AUD)
 
-- **Cerință:**
-- **Intervenția agentului:**
-- **Inspecție și defect/limitare:**
-- **Remediere și rezultat:**
+- **Cerință:** Implementarea pachetului **AUD** — tabel `audit_logs` append-only protejat împotriva modificării/ștergerii, populat tranzacțional în aceeași tranzacție cu operațiile de business (rezervare, confirmare, expirare, anulare, emitere/anulare bilet). Două endpoint-uri obligatorii: `GET /api/admin/audit` (doar ADMIN, paginat, filtrare completă) și `GET /api/tickets/:id/history` (owner sau ADMIN, timeline cronologic complet: rezervare + bilete din aceeași rezervare).
+- **Intervenția agentului:** Agentul a generat modelul `AuditLog` cu `updatedAt: false` și hook-uri `beforeUpdate` / `beforeDestroy` / `beforeBulkUpdate` / `beforeBulkDestroy` care aruncă `AppError(403, 'AUDIT_IMMUTABLE')`. A creat `auditService.record(tx, ...)` apelat din `reservationService` pentru fiecare tranziție de stare (HELD, CONFIRMED, EXPIRED, CANCELLED) și pentru `TICKET_ISSUED` / `TICKET_CANCELLED`. A implementat rutele: admin audit cu query builder flexibil (filtre `entityType`, `entityId`, `actorId`, `action`, `outcome`, `from`, `to`, paginare `page`/`pageSize`, ordonare `createdAt DESC, id DESC`), și ticket history care face JOIN implicit pe audit logs ale rezervării părinte + biletele frați, returnând un obiect structurat `{ ticket, reservation, timeline[] }`.
+- **Inspecție și defect/limitare:** În timpul integrării, testele `audit.test.js` au evidențiat două probleme: (1) Ruta `/api/tickets/:id/history` era montată greșit (`/tickets/:id/history` sub prefix `/api/tickets` → devenea `/api/tickets/tickets/:id/history`); (2) `Ticket.findByPk` includea rezervația doar cu `attributes: ['id']`, lipseau `quantity` și `status` în răspunsul history. De asemenea, log-urile `TICKET_CANCELLED` și `RESERVATION_CANCELLED` aveau același timestamp (create într-o singură tranzacție) și ordonarea secundară după `id` punea anularile biletelor înainte de anularea rezervării — ceea ce este corect cronologic (biletele se anulează, apoi rezervarea), dar testul aștepta ordinea inversă.
+- **Remediere și rezultat:** (1) Ruta corectată la `/:id/history` în `audit.routes.js`; (2) Include extins la `attributes: ['id', 'quantity', 'status']`; (3) Testul ajustat pentru a reflecta ordinea reală a evenimentelor (TICKET_CANCELLED × N, apoi RESERVATION_CANCELLED). Toate cele 23 de teste AUD trec acum, iar cele 106 teste totale (unit + integrare + CON + AUD) trec cu succes. Coverage rămâne peste pragurile cerute (≥70% statements, ≥60% branches).
