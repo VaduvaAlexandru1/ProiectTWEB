@@ -16,20 +16,6 @@ import { ReservationAction, ReservationStatus, nextStatus } from './reservationS
 import { AuditAction, recordAudit } from './auditService.js';
 import { chargeReservation, markPaid, tryRefund } from './paymentService.js';
 
-/**
- * Reservation & ticket business logic (CON package).
- *
- * Invariants:
- *  I1  sum(quantity of HELD + CONFIRMED reservations of an event) == capacity - seatsAvailable,
- *      and seatsAvailable >= 0  (no over-allocation; DB CHECK constraint enforces the bound).
- *  I2  A reservation leaves HELD exactly once: confirm and expire can never both succeed.
- *  I3  A confirmed reservation has exactly `quantity` tickets (UNIQUE(reservation_id, seq)).
- *  I4  Same (user, Idempotency-Key) never creates a second reservation.
- *
- * Technique: every state change is a conditional UPDATE (`... WHERE status = <expected>`)
- * inside a serialized BEGIN IMMEDIATE transaction; affected-row count decides the winner.
- */
-
 const snapshot = (r) => ({
   status: r.status,
   quantity: r.quantity,
@@ -47,7 +33,6 @@ function assertCanAccess(reservation, user) {
   }
 }
 
-/** Atomically decrement seats only if enough are left. Returns true on success. */
 async function takeSeats(eventId, quantity, transaction) {
   const [affected] = await Event.update(
     { seatsAvailable: db.sequelize.literal(`seats_available - ${Number(quantity)}`) },
@@ -67,10 +52,6 @@ async function releaseSeats(eventId, quantity, transaction) {
   );
 }
 
-/**
- * Conditional transition: succeeds only if the row is still in `from`.
- * Extra `where` conditions (e.g. not expired) can be added.
- */
 async function transition(reservation, action, changes, transaction, extraWhere = {}) {
   const from = reservation.status;
   const to = nextStatus(from, action);
@@ -101,10 +82,6 @@ async function expireOne(reservation, now, transaction) {
   return true;
 }
 
-/**
- * Expires all HELD reservations whose hold time has passed (optionally for one event).
- * Must be called inside a write transaction.
- */
 export async function expireDueHolds({ transaction, eventId, now = new Date() }) {
   const where = { status: ReservationStatus.HELD, expiresAt: { [Op.lte]: now } };
   if (eventId !== undefined) where.eventId = eventId;
@@ -116,15 +93,10 @@ export async function expireDueHolds({ transaction, eventId, now = new Date() })
   return count;
 }
 
-/** Standalone sweep (used by the background job). */
 export function sweepExpiredHolds(now = new Date()) {
   return withWriteTransaction((transaction) => expireDueHolds({ transaction, now }));
 }
 
-/**
- * Creates a temporary hold. Idempotent per (user, idempotencyKey).
- * @returns {{ reservation: Reservation, replayed: boolean }}
- */
 export async function createHold({ user, eventId, quantity, idempotencyKey, now = new Date() }) {
   return withWriteTransaction(async (transaction) => {
     const existing = await Reservation.findOne({ where: { userId: user.id, idempotencyKey }, transaction });
@@ -183,11 +155,6 @@ export async function createHold({ user, eventId, quantity, idempotencyKey, now 
   });
 }
 
-/**
- * Confirms a HELD, non-expired reservation: charges payment, then issues tickets.
- * The external payment call is made OUTSIDE the DB lock; the final conditional UPDATE
- * decides whether confirmation or expiration wins. If expiration won, the charge is refunded.
- */
 export async function confirmReservation({ user, reservationId, now = () => new Date() }) {
   const reservation = await Reservation.findByPk(reservationId, { include: [{ model: Event, as: 'event' }] });
   assertCanAccess(reservation, user);
@@ -284,10 +251,6 @@ export async function confirmReservation({ user, reservationId, now = () => new 
   return getReservation({ user, reservationId: reservation.id });
 }
 
-/**
- * Cancels one reservation inside an existing write transaction: releases seats, cancels tickets, audits.
- * Shared by reservation cancellation and event cancellation. The caller refunds after commit.
- */
 export async function cancelInTransaction({ reservation, user, now, transaction, metadata = {} }) {
   const wasConfirmed = reservation.status === ReservationStatus.CONFIRMED;
   const to = await transition(reservation, ReservationAction.CANCEL, { cancelledAt: now }, transaction);
@@ -335,7 +298,6 @@ export async function cancelInTransaction({ reservation, user, now, transaction,
   return { reservationId: reservation.id, paymentRef: reservation.paymentRef };
 }
 
-/** Cancels a HELD or CONFIRMED reservation (owner or ADMIN). Releases seats, cancels tickets. */
 export async function cancelReservation({ user, reservationId, now = new Date() }) {
   const result = await withWriteTransaction(async (transaction) => {
     const reservation = await Reservation.findByPk(reservationId, { transaction });

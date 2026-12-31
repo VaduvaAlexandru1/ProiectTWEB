@@ -1,10 +1,3 @@
-/**
- * CON package — mandatory verification:
- *  - >= 20 concurrent requests against insufficient capacity: no over-allocation
- *    (checked on HTTP responses AND persisted state).
- *  - expiration vs confirmation race: exactly one wins, seats stay consistent.
- *  - duplicate concurrent submissions (same Idempotency-Key, repeated confirm).
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { Op } from 'sequelize';
 import { setupTestDb, teardownTestDb, startServer, createUser, createEvent, newKey } from '../helpers.js';
@@ -36,7 +29,6 @@ const hold = (who, eventId, body = {}, key = newKey('con')) =>
 
 const createUsers = (n) => Promise.all(Array.from({ length: n }, () => createUser(Roles.USER)));
 
-/** Invariant I1: persisted seat counter matches seat-holding reservations and never exceeds capacity. */
 async function assertSeatInvariant(eventId) {
   const event = await Event.findByPk(eventId);
   const occupied = (await Reservation.sum('quantity', { where: { eventId, status: { [Op.in]: ['HELD', 'CONFIRMED'] } } })) || 0;

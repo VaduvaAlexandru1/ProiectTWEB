@@ -5,7 +5,6 @@ export const Roles = Object.freeze({ USER: 'USER', ORGANIZER: 'ORGANIZER', ADMIN
 const ROLE_VALUES = Object.values(Roles);
 
 export class User extends Model {
-  /** Safe public representation (never exposes passwordHash). */
   toJSON() {
     const { passwordHash, ...rest } = this.get({ plain: true });
     void passwordHash;

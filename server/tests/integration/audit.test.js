@@ -1,10 +1,3 @@
-/**
- * AUD package — mandatory verification:
- *  - GET /api/admin/audit returns paginated audit logs (ADMIN only)
- *  - GET /api/tickets/:id/history reconstructs complete ticket lifecycle
- *  - Regular users cannot access admin audit endpoint
- *  - Audit records are immutable (cannot be updated/deleted)
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import {
   setupTestDb,

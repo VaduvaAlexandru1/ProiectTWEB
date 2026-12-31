@@ -8,7 +8,6 @@ function extractToken(req) {
   return req.cookies?.[AUTH_COOKIE];
 }
 
-/** Authenticates via httpOnly cookie (SPA) or Bearer token (tools/tests). Role is re-read from DB. */
 export async function requireAuth(req, res, next) {
   try {
     const token = extractToken(req);
@@ -31,7 +30,6 @@ export async function requireAuth(req, res, next) {
   }
 }
 
-/** For public pages: identifies the user when possible, otherwise continues as anonymous. */
 export function optionalAuth(req, res, next) {
   if (!extractToken(req)) return next();
   return requireAuth(req, res, (err) => next(err?.status === 401 ? undefined : err));

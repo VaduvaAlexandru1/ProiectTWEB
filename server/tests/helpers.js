@@ -10,7 +10,6 @@ const DATA_DIR = path.resolve('data');
 let userCounter = 0;
 let keyCounter = 0;
 
-/** Fresh file-based SQLite DB per test file (file storage is required for real per-transaction connections). */
 export async function setupTestDb(name) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const storage = path.join(DATA_DIR, `test-${name}-${process.pid}.sqlite`);
@@ -25,7 +24,6 @@ export async function teardownTestDb(storage) {
   for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(storage + suffix, { force: true });
 }
 
-/** Starts one shared HTTP server so concurrent requests really hit the same process concurrently. */
 export function startServer() {
   const server = createApp().listen(0);
   return { server, api: request(server), close: () => new Promise((r) => server.close(r)) };

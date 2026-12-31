@@ -1,7 +1,3 @@
-/**
- * Validates req.body / req.query / req.params against zod schemas.
- * Parsed (coerced) values are stored in req.valid.{body,query,params}.
- */
 export function validate({ body, query, params } = {}) {
   return (req, res, next) => {
     try {

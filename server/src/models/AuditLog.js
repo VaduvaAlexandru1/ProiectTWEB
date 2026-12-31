@@ -1,7 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
 import { AppError } from '../utils/errors.js';
 
-/** Append-only audit log; Sequelize hooks block any update or delete. */
 export class AuditLog extends Model {}
 
 const immutable = () => {

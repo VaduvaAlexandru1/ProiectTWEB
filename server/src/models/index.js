@@ -35,10 +35,6 @@ function associate() {
   Ticket.belongsTo(User, fk('userId', 'user'));
 }
 
-/**
- * Initializes models on a (new) Sequelize instance.
- * @param {{ storage?: string, sync?: boolean, force?: boolean }} opts
- */
 export async function initDb({ storage, sync = true, force = false } = {}) {
   const sequelize = createSequelize(storage);
   initUser(sequelize);
@@ -66,10 +62,6 @@ export async function closeDb() {
   }
 }
 
-/**
- * Runs `fn(transaction)` inside a serialized BEGIN IMMEDIATE transaction.
- * Use for every operation that mutates seat allocation or reservation state.
- */
 export function withWriteTransaction(fn) {
   return db.writeMutex.runExclusive(() => db.sequelize.transaction((t) => fn(t)));
 }

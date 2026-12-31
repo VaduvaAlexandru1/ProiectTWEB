@@ -1,9 +1,5 @@
 import { reconcilePayments } from '../services/paymentService.js';
 
-/**
- * Periodically settles payments left without a clear outcome (timeout, crash, refund that failed).
- * Payments touched during the last interval are skipped, so in-flight requests are left alone.
- */
 export function startPaymentReconciliationJob({ intervalMs, logger = console } = {}) {
   let running = false;
   const timer = setInterval(async () => {

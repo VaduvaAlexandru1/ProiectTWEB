@@ -1,15 +1,5 @@
 import { conflict } from '../utils/errors.js';
 
-/**
- * Explicit reservation state machine (single source of truth for transitions).
- *
- *   HELD ──confirm──▶ CONFIRMED ──cancel──▶ CANCELLED
- *    │
- *    ├──expire──▶ EXPIRED
- *    └──cancel──▶ CANCELLED
- *
- * EXPIRED and CANCELLED are terminal.
- */
 export const ReservationStatus = Object.freeze({
   HELD: 'HELD',
   CONFIRMED: 'CONFIRMED',
@@ -36,7 +26,6 @@ const TRANSITIONS = Object.freeze({
   [ReservationStatus.CANCELLED]: {},
 });
 
-/** Statuses that occupy a seat (count against event capacity). */
 export const SEAT_HOLDING_STATUSES = Object.freeze([ReservationStatus.HELD, ReservationStatus.CONFIRMED]);
 
 export function isTerminal(status) {
@@ -47,7 +36,6 @@ export function canTransition(from, action) {
   return Boolean(TRANSITIONS[from]?.[action]);
 }
 
-/** Returns the target state, or throws 409 INVALID_TRANSITION. */
 export function nextStatus(from, action) {
   const to = TRANSITIONS[from]?.[action];
   if (!to) {
@@ -56,7 +44,6 @@ export function nextStatus(from, action) {
   return to;
 }
 
-/** States from which `action` is allowed (used to build conditional UPDATE ... WHERE status IN (...)). */
 export function sourceStatesFor(action) {
   return Object.entries(TRANSITIONS)
     .filter(([, actions]) => action in actions)

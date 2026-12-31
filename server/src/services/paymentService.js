@@ -5,19 +5,10 @@ import { AppError } from '../utils/errors.js';
 import { ReservationAction, ReservationStatus, nextStatus } from './reservationStateMachine.js';
 import { AuditAction, recordAudit } from './auditService.js';
 
-/**
- * Keeps our `payments` table in step with the external provider.
- *
- * The provider is always called OUTSIDE a DB transaction (it is slow and SQLite has one writer), so:
- *   1. the payment is saved as PENDING before the call: a crash or timeout leaves a trace;
- *   2. it becomes SUCCEEDED in the same transaction that confirms the reservation;
- *   3. whatever stays unsettled is resolved by reconcilePayments().
- */
 const HTTP_STATUS = { PAYMENT_DECLINED: 402, PAYMENT_UNAVAILABLE: 502, PAYMENT_TIMEOUT: 504 };
 
 const keyFor = (reservationId) => `reservation-${reservationId}`;
 
-/** Changes the payment status and writes the audit record in the same transaction. */
 async function setStatus(payment, changes, { action, actorId = null, outcome }, transaction) {
   const before = { status: payment.status };
   await payment.update(changes, { transaction });
@@ -40,7 +31,6 @@ async function setStatus(payment, changes, { action, actorId = null, outcome }, 
   );
 }
 
-/** Asks the provider for the money. On failure the reservation stays HELD and the client may retry. */
 export async function chargeReservation({ reservationId, amountCents, actorId }) {
   await withWriteTransaction(async (transaction) => {
     const reservation = await Reservation.findByPk(reservationId, { transaction });
@@ -76,7 +66,6 @@ function recordFailure({ reservationId, code, actorId }) {
   });
 }
 
-/** Called inside the transaction that confirms the reservation. */
 export async function markPaid({ reservationId, ref, actorId, transaction }) {
   const payment = await Payment.findOne({ where: { reservationId }, transaction });
   await setStatus(
@@ -101,7 +90,6 @@ async function refund({ reservationId, ref, actorId = null }) {
   });
 }
 
-/** Refund that never fails the caller: if the provider is down, reconcilePayments() retries it later. */
 export async function tryRefund(args) {
   try {
     await refund(args);
@@ -110,12 +98,6 @@ export async function tryRefund(args) {
   }
 }
 
-/**
- * Settles payments whose reservation is EXPIRED/CANCELLED but which are still PENDING or SUCCEEDED:
- * if the provider did charge them, the money is given back; otherwise they become FAILED.
- * Only looks at payments untouched since `before`, to stay clear of requests still in progress.
- * @returns {Promise<number>} how many payments were settled
- */
 export async function reconcilePayments({ before = new Date() } = {}) {
   const unsettled = await Payment.findAll({
     where: {

@@ -1,27 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 
-/**
- * Payment gateway client + local provider simulator (zero cost, deterministic failures).
- *
- * Contract:
- *   charge({ amountCents, idempotencyKey }) -> { ref, status }
- *   refund({ ref })                         -> { ref, status: 'REFUNDED' }   (repeatable)
- *   findCharge({ idempotencyKey })          -> { ref, status } | null
- *
- *   Same idempotencyKey => same charge, so a retry can never charge twice.
- *   Failures are thrown as PaymentError with one of these codes:
- *     PAYMENT_DECLINED     card refused; certainly not charged
- *     PAYMENT_UNAVAILABLE  provider error
- *     PAYMENT_TIMEOUT      no answer within PAYMENT_TIMEOUT_MS; may or may not have been charged
- *
- * Simulated modes (env PAYMENT_MODE, or paymentGateway.configure in tests):
- *   success | decline | error
- *   timeout        the provider never gets the request and never answers
- *   lost-response  the provider DOES charge, but the answer to that first request never arrives
- *
- * Limitation: the simulator keeps its charges in memory, so they are lost on restart.
- */
 export class PaymentError extends Error {
   constructor(code, message) {
     super(message);
@@ -36,12 +15,11 @@ const defaults = () => ({
   timeoutMs: env.paymentTimeoutMs,
 });
 
-const state = { ...defaults(), charges: new Map() }; // charges: idempotencyKey -> { ref, amountCents, status }
+const state = { ...defaults(), charges: new Map() };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const never = () => new Promise(() => {});
 
-/** Client side: stop waiting after timeoutMs. The provider may still finish the work later. */
 async function withTimeout(promise) {
   let timer;
   const timeout = new Promise((_resolve, reject) => {
@@ -57,7 +35,6 @@ async function withTimeout(promise) {
   }
 }
 
-/** Provider side: applies latency and the failures that affect every operation. */
 async function provider(operation) {
   const { mode, latencyMs } = state;
   if (latencyMs) await sleep(latencyMs);
@@ -102,7 +79,6 @@ export const paymentGateway = {
     );
   },
 
-  /** Test/demo controls */
   configure(options = {}) {
     for (const key of ['mode', 'latencyMs', 'timeoutMs']) {
       if (options[key] !== undefined) state[key] = options[key];

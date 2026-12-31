@@ -9,7 +9,6 @@ import { eventReservationsRouter, reservationsRouter, ticketsRouter } from './ro
 import { adminAuditRouter, ticketHistoryRouter } from './routes/audit.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
-/** Builds the Express app (no listen) so tests can mount it with supertest. */
 export function createApp() {
   const app = express();
 

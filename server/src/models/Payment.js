@@ -1,11 +1,5 @@
 import { DataTypes, Model } from 'sequelize';
 
-/**
- * PENDING   - charge requested, outcome not known yet (also after a timeout)
- * SUCCEEDED - charged, and the reservation was confirmed with it
- * FAILED    - definitely not charged; the client may retry
- * REFUNDED  - charged, then given back
- */
 export const PaymentStatus = Object.freeze({
   PENDING: 'PENDING',
   SUCCEEDED: 'SUCCEEDED',

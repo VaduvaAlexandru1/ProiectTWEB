@@ -1,9 +1,5 @@
 import { AuditLog } from '../models/index.js';
 
-/**
- * Transactional audit writer. Pass the same transaction as the business mutation
- * so the state change and its audit record commit or roll back together.
- */
 export const AuditAction = Object.freeze({
   RESERVATION_HELD: 'RESERVATION_HELD',
   RESERVATION_CONFIRMED: 'RESERVATION_CONFIRMED',

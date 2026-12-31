@@ -1,9 +1,5 @@
 import { sweepExpiredHolds } from '../services/reservationService.js';
 
-/**
- * Periodically expires HELD reservations past their expiresAt and releases their seats.
- * Expiration is also applied lazily on hold/confirm, so correctness does not depend on timing.
- */
 export function startExpirationJob({ intervalMs, logger = console } = {}) {
   let running = false;
   const timer = setInterval(async () => {

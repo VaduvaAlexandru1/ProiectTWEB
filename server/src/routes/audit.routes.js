@@ -20,7 +20,6 @@ const adminAuditQuery = z.object({
   to: z.iso.datetime({ offset: true }).optional(),
 });
 
-/** GET /api/admin/audit — paginated, filterable audit log query (ADMIN only). */
 adminAuditRouter.get(
   '/',
   requireAuth,
@@ -58,10 +57,6 @@ adminAuditRouter.get(
 
 export const ticketHistoryRouter = Router();
 
-/**
- * GET /api/tickets/:id/history — reconstructs a ticket's full lifecycle from audit records
- * (reservation, payment, ticket and sibling tickets from the same reservation).
- */
 ticketHistoryRouter.get(
   '/:id/history',
   requireAuth,

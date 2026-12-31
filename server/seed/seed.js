@@ -1,7 +1,3 @@
-/**
- * Reproducible synthetic seed. Usage: npm run seed  (drops and recreates all tables!)
- * Reservations go through the real services, so seats, tickets, payments and audit records are consistent.
- */
 import { initDb, closeDb, User, Roles, Event, EventStatus } from '../src/models/index.js';
 import { hashPassword } from '../src/services/authService.js';
 import { cancelReservation, confirmReservation, createHold, sweepExpiredHolds } from '../src/services/reservationService.js';

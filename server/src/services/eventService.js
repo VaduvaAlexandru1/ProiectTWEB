@@ -6,15 +6,6 @@ import { cancelInTransaction } from './reservationService.js';
 import { tryRefund } from './paymentService.js';
 import { SEAT_HOLDING_STATUSES } from './reservationStateMachine.js';
 
-/**
- * Event management and public listing.
- *
- *   DRAFT ──publish──▶ PUBLISHED ──cancel──▶ CANCELLED
- *     └──────────────cancel──────────────────▶┘
- *
- * There is no delete: reservations, tickets and audit records point to the event, so it is cancelled instead.
- */
-
 const snapshot = (e) => ({
   title: e.title,
   description: e.description,
@@ -28,7 +19,6 @@ const snapshot = (e) => ({
 
 const isManager = (event, user) => user?.role === Roles.ADMIN || (user?.role === Roles.ORGANIZER && event.organizerId === user.id);
 
-/** Loads an event for modification; only its organizer or an ADMIN gets past this point. */
 async function findManaged(eventId, user, transaction) {
   const event = await Event.findByPk(eventId, { transaction });
   // A draft of somebody else must look like it does not exist.
@@ -44,10 +34,7 @@ function auditEvent({ user, action, event, before = null, metadata = null }, tra
   );
 }
 
-/**
- * Case-insensitive "contains". instr() is used instead of LIKE so that % and _ typed by the user are plain text.
- * SQLite's lower() only handles ASCII: "rock" finds "Rock", but "ș" does not find "Ș".
- */
+// instr() avoids treating user-typed % and _ as LIKE wildcards.
 const contains = (column, text) => sqlWhere(fn('instr', fn('lower', col(column)), fn('lower', text)), { [Op.gt]: 0 });
 
 async function findEvents(baseWhere, { q, venue, from, to, sort, order, page, pageSize }) {
@@ -71,7 +58,6 @@ export function listPublishedEvents(query) {
   return findEvents({ status: EventStatus.PUBLISHED }, query);
 }
 
-/** Every status, including drafts: an organizer sees only their own events, an ADMIN sees all. */
 export function listManagedEvents({ user, status, ...query }) {
   const where = {};
   if (user.role !== Roles.ADMIN) where.organizerId = user.id;
@@ -118,10 +104,6 @@ export function updateEvent({ user, eventId, changes }) {
   });
 }
 
-/**
- * Capacity and free seats move together, in one conditional UPDATE (same technique as takeSeats, see ADR 001).
- * It fails if the new capacity is below the number of seats already held or sold.
- */
 async function changeCapacity(event, capacity, transaction) {
   const delta = Number(capacity) - event.capacity;
   const [affected] = await Event.update(
@@ -155,10 +137,6 @@ export function publishEvent({ user, eventId, now = new Date() }) {
   });
 }
 
-/**
- * Cancels the event together with all its HELD/CONFIRMED reservations and tickets, in one transaction.
- * Refunds are sent after commit; the ones that fail are retried by the reconciliation job.
- */
 export async function cancelEvent({ user, eventId, now = new Date() }) {
   const { event, cancelled } = await withWriteTransaction(async (transaction) => {
     const event = await findManaged(eventId, user, transaction);

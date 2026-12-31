@@ -29,7 +29,6 @@ export const updateEventBody = z
   .strict()
   .refine((body) => Object.keys(body).length > 0, 'At least one field is required');
 
-/** Accepts a full date-time or a plain date; a plain date covers the whole day (UTC). */
 const dateBound = (timeOfDay) =>
   z
     .union([z.iso.datetime({ offset: true }), z.iso.date()], { error: 'Expected YYYY-MM-DD or an ISO 8601 date-time' })

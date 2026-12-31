@@ -1,7 +1,3 @@
-/**
- * Application error with an HTTP status and a stable machine-readable code.
- * All errors leave the API as: { error: { code, message, details? } }
- */
 export class AppError extends Error {
   constructor(status, code, message, details) {
     super(message);
